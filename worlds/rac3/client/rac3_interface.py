@@ -546,12 +546,25 @@ class Rac3Interface(GameInterface):
 
         self.weapon_levels = dict.fromkeys(non_prog_weapon_data.keys(), 1)
 
-    def check_main_menu(self):
-        """Check if the player is on the main menu, before starting the game"""
-        if (self._read32(RAC3STATUS.MAIN_MENU) == 0xFFFFFFFF
-            or (self._read32(RAC3STATUS.GAME_LAUNCHED) == 0 and self.current_game == RAC3VERSION.US_ID)):
-            return True
-        return False
+    def check_main_menu(self) -> bool:
+        """Check whether the current level ID belongs to the frontend."""
+        return self._read32(RAC3STATUS.PLANET) == 0xFFFFFFFF
+
+    def is_campaign_level_ready(self) -> bool:
+        """Check that a campaign overlay and player Moby have been initialized."""
+        header = RAC3STATUS.GAMEPLAY_OVERLAY_HEADER
+        planet_id, first_word, second_word, player_moby = self._read32_batch(
+            [RAC3STATUS.PLANET, header, header + 4, RAC3STATUS.RATCHET_MOBY_POINTER]
+        )
+        planet = PLANET_NAME_FROM_ID.get(planet_id)
+        return (
+            planet is not None
+            and planet not in INVALID_PLANETS
+            and planet not in (RAC3REGION.GALAXY, RAC3REGION.MENU)
+            and (first_word, second_word) == (0x3F800000, 0x46FFFE00)
+            and 0 < player_moby < 0x02000000
+            and player_moby % 0x10 == 0
+        )
 
     ##########################
     # Called on Loading File #
@@ -683,8 +696,6 @@ class Rac3Interface(GameInterface):
 
     def load_save(self, save: dict[int, tuple[int, int]]):
         """Set the player's current values based on the server's save-data"""
-        if self.check_main_menu():
-            return
         logger.debug(f"Save data: {save}")
         defaults: dict[int, tuple[int, int]] = {data.ADDRESS: (data.TYPE, data.VALUE) for data in SAVE_DATA}
         logger.debug(f"Default values: {defaults}")

@@ -124,30 +124,26 @@ async def _handle_game_ready(ctx: "Context") -> None:
     # probably because of when the game loads stuff.
 
     if ctx.slot_data is not None and ctx.slot is not None:
-        # Check if exit to main menu
-        menu = ctx.main_menu
-        in_main_menu = ctx.game_interface.check_main_menu()
-        # Keep the file-load transition pending until its server save is available.
-        if menu and not in_main_menu and not ctx.data_received:
-            return
-        ctx.main_menu = in_main_menu
-
-        if ctx.main_menu:
+        if ctx.game_interface.check_main_menu():
+            ctx.main_menu = True
             ctx.save_file_identity = None
-            if menu:
-                ctx.game_interface.main_menu = True
+            ctx.game_interface.main_menu = True
             if ctx.last_game_message is None:
                 message = "Currently on Main Menu, please load a file..."
                 logger.info(message)
                 ctx.last_game_message = message
             await sleep(5)
+            return
 
-        if menu is True and ctx.main_menu is False:
-            file_identity = ctx.connected_identity
-            ctx.last_game_message = None
-            await ctx.send_msgs([ClientMessage.status_update(ClientStatus.CLIENT_PLAYING)])
-            if ctx.connected_identity != file_identity:
+        if ctx.main_menu:
+            # A level ID can be set while the frontend is still loading the campaign overlay.
+            if not ctx.data_received or not ctx.game_interface.is_campaign_level_ready():
                 return
+            file_identity = ctx.connected_identity
+            await ctx.send_msgs([ClientMessage.status_update(ClientStatus.CLIENT_PLAYING)])
+            if ctx.connected_identity != file_identity or not ctx.game_interface.is_campaign_level_ready():
+                return
+            ctx.last_game_message = None
             logger.info("Starting game...")
             ctx.game_interface.reset_file()
             logger.info("Old state removed!")
@@ -180,7 +176,6 @@ async def _handle_game_ready(ctx: "Context") -> None:
             ctx.game_interface.fill_quick_select((item.item for item in restored_items), ctx.save_data)
             ctx.game_interface.init_stored_fillers()
             ctx.game_interface.process_offline_fillers(ctx.data_received)
-            ctx.save_file_identity = file_identity
             ctx.game_interface.reset_death_count()
             ctx.game_interface.setup_challenge_mode()
             ctx.game_interface.setup_settings()
@@ -191,27 +186,28 @@ async def _handle_game_ready(ctx: "Context") -> None:
             await handle_codecave(ctx)
             logger.info("Adding Speedups...")
             ctx.game_interface.speedup_setup()
-            logger.info("Game READY!")
             ctx.game_interface.batch_write()
+            ctx.save_file_identity = file_identity
+            ctx.main_menu = False
+            logger.info("Game READY!")
 
-        if not ctx.main_menu:
-            ctx.game_interface.cycle_reads_count = 0
-            ctx.game_interface.cycle_writes_count = 0
-            ctx.game_interface.cycle_batch_reads_count = 0
-            ctx.game_interface.cycle_batch_writes_count = 0
-            current_time = time()
-            await update(ctx)
-            after_time = time()
-            elapsed = after_time - current_time
-            if "-dev" in RAC3OPTION.VERSION_NUMBER or RAC3OPTION.VERSION_NUMBER.count(".") >= 3:  # Is dev build
-                logger.debug(f"Update cycle took {elapsed:.5f} seconds (Reads: {ctx.game_interface.cycle_reads_count} "
-                             f"(Batch: {ctx.game_interface.cycle_batch_reads_count} operations), "
-                             f"Writes: {ctx.game_interface.cycle_writes_count} "
-                             f"(Batch: {ctx.game_interface.cycle_batch_writes_count} operations))")
-            # logger.debug(f"Data Package: {ctx.stored_data.get(RAC3OPTION.PROCESSED_LOCATIONS, 'Empty')}")
-            ctx.game_interface.cycle_times.append(elapsed)
-            if len(ctx.game_interface.cycle_times) > 100:
-                ctx.game_interface.cycle_times.pop(0)
+        ctx.game_interface.cycle_reads_count = 0
+        ctx.game_interface.cycle_writes_count = 0
+        ctx.game_interface.cycle_batch_reads_count = 0
+        ctx.game_interface.cycle_batch_writes_count = 0
+        current_time = time()
+        await update(ctx)
+        after_time = time()
+        elapsed = after_time - current_time
+        if "-dev" in RAC3OPTION.VERSION_NUMBER or RAC3OPTION.VERSION_NUMBER.count(".") >= 3:  # Is dev build
+            logger.debug(f"Update cycle took {elapsed:.5f} seconds (Reads: {ctx.game_interface.cycle_reads_count} "
+                         f"(Batch: {ctx.game_interface.cycle_batch_reads_count} operations), "
+                         f"Writes: {ctx.game_interface.cycle_writes_count} "
+                         f"(Batch: {ctx.game_interface.cycle_batch_writes_count} operations))")
+        # logger.debug(f"Data Package: {ctx.stored_data.get(RAC3OPTION.PROCESSED_LOCATIONS, 'Empty')}")
+        ctx.game_interface.cycle_times.append(elapsed)
+        if len(ctx.game_interface.cycle_times) > 100:
+            ctx.game_interface.cycle_times.pop(0)
 
 
 ##################################################

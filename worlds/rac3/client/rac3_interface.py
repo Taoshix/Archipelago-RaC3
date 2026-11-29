@@ -108,6 +108,7 @@ class Rac3Interface(GameInterface):
         bolt_and_xp_multiplier: int
         remove_bolt_diminishing_returns: int
         remove_xp_diminishing_returns: int
+        weapon_balance: int
         progressive_weapons: int
         weapon_mods: int
         progressive_wrench: int
@@ -444,6 +445,7 @@ class Rac3Interface(GameInterface):
         self.options.bolt_and_xp_multiplier = slot_data[RAC3OPTION.BOLT_AND_XP_MULTIPLIER]
         self.options.remove_bolt_diminishing_returns = slot_data[RAC3OPTION.REMOVE_BOLT_DIMINISHING_RETURNS]
         self.options.remove_xp_diminishing_returns = slot_data[RAC3OPTION.REMOVE_XP_DIMINISHING_RETURNS]
+        self.options.weapon_balance = slot_data[RAC3OPTION.WEAPON_BALANCE]
         self.options.progressive_weapons = slot_data[RAC3OPTION.PROGRESSIVE_WEAPONS]
         self.options.weapon_mods = slot_data[RAC3OPTION.WEAPON_MODS]
         self.options.progressive_wrench = slot_data[RAC3OPTION.PROGRESSIVE_WRENCH]
@@ -3071,10 +3073,11 @@ class Rac3Interface(GameInterface):
                              UPGRADE_DICT[self.last_hovered_weapon][restore_level - 1])
                 self.last_hovered_weapon = ""
 
-    def weapon_balance_cycler(self):
-        """Modify weapons in the GadgetDef table to balance them if weapon re-balance is enabled."""
-        pass
-        if (self.planet not in PLANET_GADGETDEF_OFFSET or self.between_planets or self.is_reloading):
+    def weapon_balance_cycler(self) -> None:
+        """Apply the selected weapon balance changes to the current GadgetDef table."""
+        if (not self.options.weapon_balance or self.planet not in PLANET_GADGETDEF_OFFSET
+            or self.between_planets or self.is_reloading or self.player_type != RAC3PLAYERTYPE.RATCHET
+            or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
             return
 
         # Annihilator - 2x projectile speed
@@ -3098,9 +3101,8 @@ class Rac3Interface(GameInterface):
         ryno_v5_name = ITEM_NAME_FROM_ID[ryno_v5_id]
         ryno_gadget_def = RAC3_GADGETDEF_DATA_TABLE[ryno_v5_name]
         address = RAC3GADGETDEF.get_property_address(
-            self.planet, ryno_v5_id, RAC3GADGETDEF.PROJECTILE_SPEED_OFFSET)
+            self.planet, ryno_v5_id, RAC3GADGETDEF.DAMAGE_OFFSET)
         self._write_float(address, ryno_gadget_def.DAMAGE * 3.0)
-        
 
     def equipment_slot_is_valid(self, item_id: int) -> bool:
         """Check whether an equipment slot can keep its current item ID."""

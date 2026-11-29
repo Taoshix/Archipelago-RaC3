@@ -14,6 +14,7 @@ class RAC3OPTION:
     BOLT_AND_XP_MULTIPLIER = "Bolt and XP Multiplier"
     REMOVE_BOLT_DIMINISHING_RETURNS = "Remove Bolt Diminishing Returns"
     REMOVE_XP_DIMINISHING_RETURNS = "Remove XP Diminishing Returns"
+    WEAPON_BALANCE = "Weapon Balance"
     PROGRESSIVE_WEAPONS = "Progressive Weapons"
     PROGRESSIVE_WRENCH = "Progressive Wrench"
     ARMOR_UPGRADE = "Armor Upgrade"

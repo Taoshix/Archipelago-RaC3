@@ -68,6 +68,7 @@ from worlds.rac3.options.vendor_access_options import VendorAccess
 from worlds.rac3.options.vidcomic_health_options import VidComicHealthUpgrades
 from worlds.rac3.options.vidcomics_options import VidComics
 from worlds.rac3.options.vr_challenges_options import VRChallenges
+from worlds.rac3.options.weapon_balance_options import WeaponBalance
 from worlds.rac3.options.weapon_level_options import WeaponLevels
 from worlds.rac3.options.weapon_mods_options import WeaponMods
 from worlds.rac3.options.weapon_vendors_options import WeaponVendors
@@ -92,6 +93,7 @@ class RaC3Options(PerGameCommonOptions):
     bolt_and_xp_multiplier: BoltAndXPMultiplier
     remove_bolt_diminishing_returns: RemoveBoltDiminishingReturns
     remove_xp_diminishing_returns: RemoveXPDiminishingReturns
+    weapon_balance: WeaponBalance
     progressive_weapons: ProgressiveWeapons
     weapon_mods: WeaponMods
     progressive_wrench: ProgressiveWrench
@@ -193,6 +195,7 @@ rac3_option_groups = [
         BoltAndXPMultiplier,
         RemoveBoltDiminishingReturns,
         RemoveXPDiminishingReturns,
+        WeaponBalance,
         OneHpChallenge,
         NGPlusStart,
     ]),
@@ -255,6 +258,7 @@ slot_data_options: list[str] = [
     RAC3OPTION.BOLT_AND_XP_MULTIPLIER,
     RAC3OPTION.REMOVE_BOLT_DIMINISHING_RETURNS,
     RAC3OPTION.REMOVE_XP_DIMINISHING_RETURNS,
+    RAC3OPTION.WEAPON_BALANCE,
     RAC3OPTION.PROGRESSIVE_WEAPONS,
     RAC3OPTION.WEAPON_MODS,
     RAC3OPTION.PROGRESSIVE_WRENCH,

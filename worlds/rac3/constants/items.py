@@ -208,6 +208,16 @@ class RAC3ITEM:
     INFERNOX = "Infernox Armor"
     CLANK = "Clank Pack"
 
+    EMPTY_GADGET = "Empty Gadget"
+    CLANK_GADGET = "Clank"
+    EMPTY_HAND = "Empty Hand"
+    UNUSED_GADGET_19 = "Unused Gadget 0x19"
+    COMMANDO_SUIT_V2 = "Commando Suit V2"
+    COMMANDO_SUIT_V3 = "Commando Suit V3"
+    COMMANDO_SUIT_V4 = "Commando Suit V4"
+    COMMANDO_SUIT_V5 = "Commando Suit V5"
+    MORPH_O_RAY_V2 = "Morph-O-Ray V2"
+
     PROGRESSIVE_SHOCK_BLASTER = "Progressive Shock Blaster"
     PROGRESSIVE_NITRO_LAUNCHER = "Progressive Nitro Launcher"
     PROGRESSIVE_N60_STORM = "Progressive N60 Storm"

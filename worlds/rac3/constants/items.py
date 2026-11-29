@@ -140,7 +140,7 @@ class RAC3ITEM:
     REFRACTOR = "Refractor"
     RIFT_INDUCER = "Rift Inducer"
     RIFT_INDUCER_V2 = "Rift Inducer V2"
-    RIFT_INDUCER_V3 = "Rift Inducer v3"
+    RIFT_INDUCER_V3 = "Rift Inducer V3"
     RIFT_INDUCER_V4 = "Rift Inducer v4"
     RIFT_RIPPER = "Rift Ripper"
     RIFT_RIPPER_V6 = "Rift Ripper V6"

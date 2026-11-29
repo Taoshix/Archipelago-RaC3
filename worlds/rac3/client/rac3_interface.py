@@ -22,6 +22,7 @@ from worlds.rac3.constants.action_type import ACTION_TYPE_NAMES, RAC3ACTIONTYPE
 from worlds.rac3.constants.check_type import CHECKTYPE
 from worlds.rac3.constants.cutscene_flag import RAC3CUTSCENEFLAG
 from worlds.rac3.constants.data.address import SAVE_DATA
+from worlds.rac3.constants.data.gadget_def import RAC3_GADGETDEF_DATA_TABLE
 from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_data, filler_magnitude_data, gadget_data,
                                              infobot_data, ITEM_FROM_AP_CODE, ITEM_NAME_FROM_ID, item_to_status,
                                              non_prog_weapon_data, PROG_TO_NAME_DICT, quick_selectable_data,
@@ -3073,20 +3074,33 @@ class Rac3Interface(GameInterface):
     def weapon_balance_cycler(self):
         """Modify weapons in the GadgetDef table to balance them if weapon re-balance is enabled."""
         pass
-        # for weapon in non_prog_weapon_data.keys():
-        #     progressive_weapon_mode = self.options.progressive_weapons
-        #     if progressive_weapon_mode:
-        #         highest_unlocked_level = self.UnlockItem[weapon]
-        #         for level in range(1, highest_unlocked_level + 1):
-        #             variant_id = UPGRADE_DICT[weapon][level - 1]
-        #             self._write_float(RAC3GADGETDEF.get_property_address(
-        #                 self.planet, variant_id, RAC3GADGETDEF.DAMAGE_OFFSET), 999999.0)
-        #     else:
-        #         if self.UnlockItem[weapon]:
-        #             for level in range(1, 5) if weapon == RAC3ITEM.RY3N0 else range(1, 9):
-        #                 variant_id = UPGRADE_DICT[weapon][level - 1]
-        #                 self._write_float(RAC3GADGETDEF.get_property_address(
-        #                     self.planet, variant_id, RAC3GADGETDEF.DAMAGE_OFFSET), 999999.0)
+        if (self.planet not in PLANET_GADGETDEF_OFFSET or self.between_planets or self.is_reloading):
+            return
+
+        # Annihilator - 2x projectile speed
+        for weapon_level_id in UPGRADE_DICT[RAC3ITEM.ANNIHILATOR]:
+            weapon_level_name = ITEM_NAME_FROM_ID[weapon_level_id]
+            gadget_def = RAC3_GADGETDEF_DATA_TABLE[weapon_level_name]
+            address = RAC3GADGETDEF.get_property_address(
+                self.planet, weapon_level_id, RAC3GADGETDEF.PROJECTILE_SPEED_OFFSET)
+            self._write_float(address, gadget_def.PROJECTILE_SPEED * 2.0)
+
+        # N60 Storm - 2x damage
+        for weapon_level_id in UPGRADE_DICT[RAC3ITEM.N60_STORM]:
+            weapon_level_name = ITEM_NAME_FROM_ID[weapon_level_id]
+            gadget_def = RAC3_GADGETDEF_DATA_TABLE[weapon_level_name]
+            address = RAC3GADGETDEF.get_property_address(
+                self.planet, weapon_level_id, RAC3GADGETDEF.DAMAGE_OFFSET)
+            self._write_float(address, gadget_def.DAMAGE * 2.0)
+
+        # RY3N0 V5 - 3x damage
+        ryno_v5_id = UPGRADE_DICT[RAC3ITEM.RY3N0][4]
+        ryno_v5_name = ITEM_NAME_FROM_ID[ryno_v5_id]
+        ryno_gadget_def = RAC3_GADGETDEF_DATA_TABLE[ryno_v5_name]
+        address = RAC3GADGETDEF.get_property_address(
+            self.planet, ryno_v5_id, RAC3GADGETDEF.PROJECTILE_SPEED_OFFSET)
+        self._write_float(address, ryno_gadget_def.DAMAGE * 3.0)
+        
 
     def equipment_slot_is_valid(self, item_id: int) -> bool:
         """Check whether an equipment slot can keep its current item ID."""

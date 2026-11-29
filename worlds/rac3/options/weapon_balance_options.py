@@ -10,6 +10,6 @@ class WeaponBalance(Toggle):
     --------------------------------------------------------------
     - Annihilator and Decimator (V1-V8) have 2x projectile speed.
     - N60 Storm and N90 Hurricane (V1-V8) have 2x bullet damage.
-    - RYNOCIRATOR has 3x damage, including the screen wipe.
+    - RYNOCIRATOR has 5x damage, including the screen wipe.
     """
     display_name = RAC3OPTION.WEAPON_BALANCE

@@ -3096,13 +3096,13 @@ class Rac3Interface(GameInterface):
                 self.planet, weapon_level_id, RAC3GADGETDEF.DAMAGE_OFFSET)
             self._write_float(address, gadget_def.DAMAGE * 2.0)
 
-        # RY3N0 V5 - 3x damage
+        # RY3N0 V5 - 5x damage
         ryno_v5_id = UPGRADE_DICT[RAC3ITEM.RY3N0][4]
         ryno_v5_name = ITEM_NAME_FROM_ID[ryno_v5_id]
         ryno_gadget_def = RAC3_GADGETDEF_DATA_TABLE[ryno_v5_name]
         address = RAC3GADGETDEF.get_property_address(
             self.planet, ryno_v5_id, RAC3GADGETDEF.DAMAGE_OFFSET)
-        self._write_float(address, ryno_gadget_def.DAMAGE * 3.0)
+        self._write_float(address, ryno_gadget_def.DAMAGE * 5.0)
 
     def equipment_slot_is_valid(self, item_id: int) -> bool:
         """Check whether an equipment slot can keep its current item ID."""

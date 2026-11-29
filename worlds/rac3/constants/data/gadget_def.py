@@ -64,8 +64,8 @@ class RAC3GADGETDEFDATA:
     UNKNOWN_94: int = 0  # 0x94
     UNKNOWN_98: int = 0  # 0x98
     UNKNOWN_9C: int = 0  # 0x9C
-    AIM_MODEL_OFFSET: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # 0xA0
-    AIM_MODEL_ROTATION: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # 0xB0
+    AIM_MODEL_OFFSET: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # 0xA0 - vec4
+    AIM_MODEL_ROTATION: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)  # 0xB0 - vec4
     UNKNOWN_C0: int = 0xFFFFFFFF  # 0xC0
     UNKNOWN_C4: int = 0  # 0xC4
     UNKNOWN_C8: int = 0  # 0xC8

@@ -2,7 +2,6 @@
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
-from math import isclose
 from random import choice, randint
 from typing import Any
 
@@ -2235,10 +2234,7 @@ class Rac3Interface(GameInterface):
 
         if self._read32(state + RAC3GALACTICMAP.PRIMARY_TEXT_OFFSET, should_convert=False) != row_address + RAC3GALACTICMAP.OBJECTIVE_OFFSET:
             return
-        current_scale = self._read_float(scale_address, should_convert=False)
-        # Allow for the rounding of a 32-bit float in EE memory.
-        if not isclose(current_scale, text_scale, rel_tol=1e-7):
-            self._write_float(scale_address, text_scale, should_convert=False)
+        self._write_float(scale_address, text_scale, should_convert=False)
         first = pointer_list + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET
         second = first + RAC3GALACTICMAP.TEXT_BUFFER_SIZE
         active_buffer = self._read32(pointer_list, should_convert=False) if count else 0

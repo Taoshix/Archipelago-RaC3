@@ -845,7 +845,7 @@ class Rac3Interface(GameInterface):
         if self.options.goal_museum:
             self.museum_unlocked = all(self._read_bytes(RAC3STATUS.TROPHY_FLAGS, 15))
             self.museum_visited = bool(self._read8(RAC3_REGION_DATA_TABLE[RAC3REGION.MUSEUM].VISIT_ADDRESS))
-        self.boss_qwark = self._read_flag(RAC3PROGRESSFLAG.FLORANA_DEFEAT_QWARK)
+        self.boss_qwark = self._read8(RAC3STATUS.BOSS_QWARK)
         self.boss_two = self._read8(RAC3_LOCATION_DATA_TABLE[
                                         RAC3LOCATION.NATION_THE_TERRIBLE_TWO].CHECK_ADDRESS[0].ADDRESS)
         self.boss_noid = self._read_flag(RAC3PROGRESSFLAG.TYHRRANOSIS_DEFEAT_MOMMA_TYHRRANOID)
@@ -854,8 +854,8 @@ class Rac3Interface(GameInterface):
                                             RAC3LOCATION.NATION_MEET_COURTNEY].CHECK_ADDRESS[0].ADDRESS)
         self.boss_talos = (self.options.shortcuts.get(RAC3SHORTCUTS.HOLOSTAR_CLANK, False)
                            or self._read_flag(RAC3PROGRESSFLAG.HOLOSTAR_STUDIOS_CLANK_FINISH_CLANK_SECTION))
-        self.boss_gears = self._read_flag(RAC3PROGRESSFLAG.OBANI_DRACO_DEFEAT_COURTNEY)
-        self.boss_klunk = self._read_flag(RAC3PROGRESSFLAG.METROPOLIS_DEFEATED_KLUNK)
+        self.boss_gears = self._read8(RAC3STATUS.COURTNEY)
+        self.boss_klunk = self._read8(RAC3STATUS.METROPOLIS_KLUNK_COMPLETE)
         self.boss_nef = self._read8(RAC3STATUS.NEFARIOUS)
         self.boss_bio = self._read8(RAC3STATUS.BIOBLITERATOR) & (1 << 6)
         self.is_reloading = self._read8(RAC3STATUS.FORCE_RELOAD)

@@ -581,11 +581,11 @@ class Rac3Interface(GameInterface):
         self.collected_tbolt_locations.clear()
         self.visited_planets.clear()
 
-    def reset_file(self):
+    def reset_file(self, server_locations: Iterable[int]):
         """Remove all items and progress on the current file, ready to be set based on current slot progress"""
         self.reset_tracked_progress()
         self.remove_all_items()
-        self.undo_collections()
+        self.undo_collections(server_locations)
 
     def remove_all_items(self):
         """Remove all items from the player's inventory"""
@@ -613,14 +613,14 @@ class Rac3Interface(GameInterface):
         self.notification_cycler()
         self.invalidate_string_table_cache()
 
-    def undo_collections(self):
+    def undo_collections(self, server_locations: Iterable[int]):
         """Unset flags in the game associated to randomizer locations"""
+        # Locations outside the slot are vanilla pickups, so the save keeps them for goals like skill points.
+        names = {LOCATION_FROM_AP_CODE[code] for code in server_locations if code in LOCATION_FROM_AP_CODE}
         checks: dict[int, set[int]] = {}
-        for location in RAC3_LOCATION_DATA_TABLE.values():
+        for name in names:
+            location = RAC3_LOCATION_DATA_TABLE[name]
             if RAC3TAG.SEWER in location.TAGS or RAC3TAG.NANOTECH in location.TAGS:
-                continue
-            # Unrandomized T-bolt pickups are kept in the save so they can count towards the goal.
-            if RAC3TAG.T_BOLT in location.TAGS and not self.options.titanium_bolts:
                 continue
             for check in location.CHECK_ADDRESS:
                 if check.TYPE & CHECKTYPE.SIZE == CHECKTYPE.BIT:

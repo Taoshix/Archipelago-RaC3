@@ -145,7 +145,7 @@ async def _handle_game_ready(ctx: "Context") -> None:
                 return
             ctx.last_game_message = None
             logger.info("Starting game...")
-            ctx.game_interface.reset_file()
+            ctx.game_interface.reset_file(ctx.server_locations)
             logger.info("Old state removed!")
             logger.info("Checking for items...")
             logger.debug(f"Data Package: {ctx.stored_data.get(RAC3OPTION.PROCESSED_LOCATIONS, 'Empty')}")

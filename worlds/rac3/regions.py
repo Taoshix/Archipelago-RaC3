@@ -603,9 +603,6 @@ def should_skip_location(data: RAC3LOCATIONDATA, options: type[RaC3Options]) -> 
             case RAC3TAG.NGPLUS:
                 if options.ngplus_vendors.value == 0:
                     return SkipLocation.EVENT  # Skips any NG+ items
-            case RAC3TAG.ONE_HP_UNSTABLE:
-                if options.one_hp_challenge.value.get(RAC3PLAYERTYPE.RATCHET, False):
-                    return SkipLocation.EVENT  # Skip all unstable locations in One HP Challenge
             case RAC3TAG.SHIP:
                 if options.ship_vendor.value == 0:
                     return SkipLocation.EVENT  # Skip all ship upgrade locations if ship upgrades are disabled

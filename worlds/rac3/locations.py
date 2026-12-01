@@ -125,7 +125,6 @@ location_groups: dict[str, set[str]] = {
     RAC3TAG.SHIP: get_from_tag(RAC3TAG.SHIP),
     RAC3TAG.GADGETS: get_from_tag(RAC3TAG.GADGETS),
     RAC3TAG.INFOBOT: get_from_tag(RAC3TAG.INFOBOT),
-    RAC3TAG.ONE_HP_UNSTABLE: get_from_tag(RAC3TAG.ONE_HP_UNSTABLE),
     RAC3TAG.NGPLUS: get_from_tag(RAC3TAG.NGPLUS),
     RAC3TAG.MEGA_WEAPON_VENDOR: get_from_tag(RAC3TAG.MEGA_WEAPON_VENDOR),
     RAC3TAG.VR: get_from_tag(RAC3TAG.VR),

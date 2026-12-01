@@ -18,7 +18,6 @@ class RAC3TAG:
     WEAPONS = "Weapons"
     GADGETS = "Gadgets"
     INFOBOT = "Infobot"
-    ONE_HP_UNSTABLE = "One HP Challenge Unstable"
     VR = "VR"
     NOT_IMPLEMENTED = "Not Implemented"
     NGPLUS = "New Game Plus"
@@ -44,7 +43,6 @@ all_tags: list[str] = [
     RAC3TAG.WEAPONS,
     RAC3TAG.GADGETS,
     RAC3TAG.INFOBOT,
-    RAC3TAG.ONE_HP_UNSTABLE,
     RAC3TAG.VR,
     RAC3TAG.NOT_IMPLEMENTED,
     RAC3TAG.NGPLUS,

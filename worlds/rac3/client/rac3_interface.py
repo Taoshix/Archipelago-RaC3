@@ -3201,9 +3201,8 @@ class Rac3Interface(GameInterface):
         if not planet_patches:
             return
 
-        if self.planet == RAC3REGION.ANNIHILATION_NATION:
-            # One HP challenge patches for Ratchet to prevent automatically losing One Hit Wonder type challenges.
-            # Sadly doesn't fix Flee Flawlessly skill point.
+        if self.planet in (RAC3REGION.FLORANA, RAC3REGION.ANNIHILATION_NATION):
+            # Apply the no-damage skill point and arena health patches during the Ratchet 1 HP challenge.
             character = self.player_type
             if character == RAC3PLAYERTYPE.TYHRRANOID:
                 character = RAC3PLAYERTYPE.RATCHET

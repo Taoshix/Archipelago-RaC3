@@ -1668,7 +1668,8 @@ class Rac3Interface(GameInterface):
         )
 
     def check_victory(self, server_locations) -> bool:
-        """Returns a bool for if the current game state is 'completed' or not"""
+        """Return whether the player has completed all goals."""
+        museum_complete = not self.options.goal_museum or (self.museum_unlocked and self.museum_visited)
         if not self.end_game:
             if self.options.goal_nano > self.max_health:
                 return False
@@ -1690,7 +1691,7 @@ class Rac3Interface(GameInterface):
                     return False
             if self.options.goal_qwark and not self.qwarktastic:
                 return False
-            if self.options.goal_museum and not (self.museum_unlocked and self.museum_visited):
+            if not self.options.lock_cc and not museum_complete:
                 return False
             if self.options.goal_boss_qwark and not self.boss_qwark:
                 return False
@@ -1712,12 +1713,11 @@ class Rac3Interface(GameInterface):
             ap_code = RAC3_LOCATION_DATA_TABLE[RAC3LOCATION.COMMAND_CENTER_INFOBOT].AP_CODE
             if ap_code in server_locations and RAC3LOCATION.COMMAND_CENTER_INFOBOT not in self.checked_locations:
                 self.collect_locations({RAC3LOCATION.COMMAND_CENTER_INFOBOT})
-        if self.end_game:
-            if self.options.goal_nef and not self.boss_nef:
-                return False
-            if self.options.goal_bio and not self.boss_bio:
-                return False
-        return True
+        if self.options.goal_nef and not self.boss_nef:
+            return False
+        if self.options.goal_bio and not self.boss_bio:
+            return False
+        return museum_complete
 
     ###################
     # Changing Planet #

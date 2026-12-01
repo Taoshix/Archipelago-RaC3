@@ -69,7 +69,7 @@ def get_goal_planet_events(arena: int, rangers: int) -> list[str]:
 
 def get_end_locations(world: "RaC3World") -> set[str]:
     """Returns a set of location names that must be after the goal is reachable"""
-    return get_end_location_names(bool(world.options.lock_command_center.value))
+    return get_end_location_names(world.command_center_locked)
 
 
 def get_end_location_names(lock_command_center: bool) -> set[str]:

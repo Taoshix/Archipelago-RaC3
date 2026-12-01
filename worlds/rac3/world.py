@@ -103,14 +103,12 @@ class RaC3World(World):
             self.options.goal_skillpoints.value -= 1  # Spread Your Germs Skillpoint
             rac3_logger.info(f"Player: {self.player_name} had their required skillpoints reduced to "
                              f"{self.options.goal_skillpoints.value} because of locked Command Center")
-        if self.options.goal_tbolts.value > 0 and self.options.lock_command_center.value:
+        if (self.command_center_locked
+            and not self.options.titanium_bolts.value
+            and self.options.goal_tbolts.value == self.options.goal_tbolts.range_end):
             self.options.goal_tbolts.value -= 1  # CC Tbolt
             rac3_logger.info(f"Player: {self.player_name} had their required titanium bolts reduced to "
                              f"{self.options.goal_tbolts.value} because of locked Command Center")
-        if self.options.goal_museum.value and self.options.lock_command_center.value:
-            self.options.goal_museum.value = False
-            rac3_logger.info(f"Player: {self.player_name} had their required Insomniac Museum removed as it is not "
-                             f"possible to reach before Command Center, which is locked by it")
         if self.options.goal_nano.value > 100 and not self.options.ngplus_start.value:
             self.options.goal_nano.value = 100
             rac3_logger.info(f"Player: {self.player_name} had their required nanotech reduced to 100 "
@@ -454,7 +452,7 @@ class RaC3World(World):
             RAC3OPTION.BONUS_VIDCOMIC_HEALTH: self.options.bonus_vidcomic_health.value,
             RAC3OPTION.VIDCOMIC_HEALTH_UPGRADES: self.options.vidcomic_health_upgrades.value,
             RAC3OPTION.DEATHLINK_BEHAVIOR: self.options.deathlink_behavior.value,
-            RAC3OPTION.LOCK_CC: self.options.lock_command_center.value,
+            RAC3OPTION.LOCK_CC: int(self.command_center_locked),
             RAC3OPTION.GOAL_BIO: self.options.goal_bio.value,
             RAC3OPTION.GOAL_NEF: self.options.goal_nef.value,
             RAC3OPTION.GOAL_NANO: self.options.goal_nano.value,
@@ -476,7 +474,7 @@ class RaC3World(World):
             RAC3OPTION.TOTAL_LOCATIONS: get_total_locations(self),
             RAC3OPTION.PRE_END: len(get_completion_location_names(
                 (loc.name for loc in self.get_locations() if loc.address),
-                bool(self.options.lock_command_center.value),
+                self.command_center_locked,
             )),
         }
 

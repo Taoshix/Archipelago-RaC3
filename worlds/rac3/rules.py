@@ -38,7 +38,7 @@ def set_rules(world: "RaC3World"):
     locations_by_name = {loc.name: loc for loc in world.get_locations()}
     completion_names = get_completion_location_names(
         (loc.name for loc in locations_by_name.values() if loc.address),
-        bool(world.options.lock_command_center.value),
+        world.command_center_locked,
     )
     completion_locations = tuple(locations_by_name[name] for name in completion_names)
     completion_location_count = len(completion_locations)
@@ -53,9 +53,11 @@ def set_rules(world: "RaC3World"):
         loc for name, loc in locations_by_name.items()
         if name in location_groups[RAC3TAG.T_BOLT]
         and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
-        and not (world.options.lock_command_center.value and loc.parent_region.name == RAC3REGION.COMMAND_CENTER)
     )
-    titanium_bolt_location_count = len(titanium_bolt_locations)
+    goal_titanium_bolt_locations = tuple(
+        loc for loc in titanium_bolt_locations
+        if not (world.command_center_locked and loc.name == RAC3TBOLT.COMMAND_CENTER)
+    )
 
     def all_locations(tag: str, skip: str = "") -> CollectionRule:
         """check if all locations with this tag can be reached
@@ -155,9 +157,7 @@ def set_rules(world: "RaC3World"):
             event_items.add(RAC3EVENT.DRACO_GEARS[1])
         if world.options.goal_boss_klunk.value > 0:
             event_items.add(RAC3EVENT.METROPOLIS_KLUNK[1])
-        if world.options.goal_museum.value > 0 and world.options.lock_command_center.value == 0:
-            event_items.add(RAC3EVENT.PHOENIX_MUSEUM[1])
-        if goal and world.options.goal_museum.value > 0:
+        if world.options.goal_museum.value and (goal or not world.command_center_locked):
             event_items.add(RAC3EVENT.PHOENIX_MUSEUM[1])
         if goal and world.options.goal_nef.value > 0:
             event_items.add(RAC3EVENT.COMMAND_CENTER_NEFARIOUS[1])
@@ -412,7 +412,7 @@ def set_rules(world: "RaC3World"):
         RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR:
             lambda state: state.has(RAC3ITEM.TITANIUM_BOLT, world.player, 40) or (
                 world.options.titanium_bolts.value == 0
-                and can_reach_locations(state, titanium_bolt_locations, min(40, titanium_bolt_location_count))),
+                and can_reach_locations(state, titanium_bolt_locations, 40)),
         RAC3TROPHY.PHOENIX_FRIEND_OF_THE_RANGERS:
             all_locations(RAC3TAG.RANGERS, RAC3TROPHY.PHOENIX_FRIEND_OF_THE_RANGERS),
         RAC3TROPHY.PHOENIX_ANNIHILATION_NATION_CHAMPION:
@@ -1951,7 +1951,7 @@ def set_rules(world: "RaC3World"):
         RAC3EVENT.T_BOLT[0]: lambda state: (
             state.has(RAC3ITEM.TITANIUM_BOLT, world.player, world.options.goal_tbolts.value)
             or (world.options.titanium_bolts.value == 0 and can_reach_locations(
-                state, titanium_bolt_locations, min(world.options.goal_tbolts.value, titanium_bolt_location_count)))
+                state, goal_titanium_bolt_locations, world.options.goal_tbolts.value))
         ),
 
         RAC3EVENT.SKILLS[0]: lambda state: can_reach_locations(

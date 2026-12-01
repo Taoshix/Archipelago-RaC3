@@ -18,7 +18,7 @@ from worlds.rac3.items import (create_item, create_itempool, get_filler_selectio
 from worlds.rac3.locations import (get_completion_location_names, get_goal_planet_events, get_location_names,
                                    get_region_locations, get_total_locations, location_groups)
 from worlds.rac3.rac3options import RaC3Options
-from worlds.rac3.regions import create_regions, get_nanotech_locations, get_regions
+from worlds.rac3.regions import create_regions, get_regions
 from worlds.rac3.rules import set_rules
 from worlds.rac3.universal_tracker import setup_options_from_slot_data, tracker_world
 from worlds.rac3.web_world import RaC3Web
@@ -88,7 +88,6 @@ class RaC3World(World):
         process_start_inventory(self)
         starting_weapons(self)
         starting_planets(self)
-        self.dead_seed_check()
 
     def sanitize_options(self):
         """Reads the YAML options and adjusts them to sensible values"""
@@ -120,25 +119,6 @@ class RaC3World(World):
 
     def create_item(self, name: str) -> Item:
         return create_item(self, name)
-
-    def dead_seed_check(self) -> None:
-        """Check for option combinations that will result in a dead seed and raise an OptionError to warn the player"""
-        nanotech_locations = get_nanotech_locations(self.options)
-        no_nanotech_locations = not nanotech_locations
-
-        if (not self.options.shortcuts.value.get(RAC3SHORTCUTS.VELDIN_SKIP, False)
-            and not self.options.titanium_bolts.value
-            and not self.options.trophies.value
-            and not self.options.weapon_vendors.value
-            and not self.options.ship_vendor.value
-            and not self.options.armor_vendor.value
-            and not self.options.vr_challenges.value
-            and self.options.skill_points.value < 2
-            and no_nanotech_locations
-            and len(self.starting_weapon_list) > 1
-            and self.starting_planet_list
-            and (self.multiworld.players == 1 and not self.using_ut)):
-            raise OptionError("Options selected do not allow Ratchet to advance past Starship Phoenix")
 
     # Start inventory, local, non-local, and early items are finalised
 
@@ -306,16 +286,43 @@ class RaC3World(World):
     # Resolve Item Plando
 
     def pre_fill(self) -> None:
+        if self.using_ut:
+            return
         self.ensure_florana_access()
+        if self.multiworld.players == 1:
+            self.ensure_solo_start()
+
+    def ensure_solo_start(self) -> None:
+        """Check that the starting locations can provide progression after fixed placements."""
+        multiworld = self.multiworld
+        state = multiworld.state.copy()
+        state.sweep_for_advancements()
+        if multiworld.has_beaten_game(state, self.player):
+            return
+
+        progression_items = [item for item in multiworld.itempool if item.advancement]
+        for location in multiworld.get_unfilled_locations(self.player):
+            if (location.address is not None and not location.locked
+                and location.progress_type != LocationProgressType.EXCLUDED
+                and location.can_reach(state)
+                and any(location.can_fill(state, item, check_access=False) for item in progression_items)):
+                return
+
+        raise OptionError(f"{self.player_name} has no reachable starting check that can hold a progression item. "
+                          "Enable an early check or add an item to starting inventory that opens one.")
 
     def ensure_florana_access(self) -> None:
         """Guarantee an early item for reaching Qwark when Veldin skip is disabled."""
         multiworld = self.multiworld
-        if multiworld.players != 1 or self.using_ut:
+        solo = multiworld.players == 1
+        generation_behavior = self.options.generation_behavior
+        use_start_inventory = generation_behavior.value == generation_behavior.option_start_inventory
+        local_items = self.options.local_items.value
+        if not solo and (not use_start_inventory or not local_items):
             return
 
         qwark = self.get_location(RAC3LOCATION.FLORANA_DEFEAT_QWARK)
-        if qwark.item is None or qwark.item.name != RAC3ITEM.STARSHIP_PHOENIX:
+        if qwark.item is None or qwark.item.player != self.player or qwark.item.name != RAC3ITEM.STARSHIP_PHOENIX:
             return
 
         state = multiworld.state.copy()
@@ -324,14 +331,28 @@ class RaC3World(World):
             or not state.can_reach_region(RAC3REGION.FLORANA, self.player)):
             return
 
+        unlock_names = (RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS)
+        unlock_items = {item.name: (index, item) for index, item in enumerate(multiworld.itempool)
+                        if item.player == self.player and item.name in unlock_names}
+        if not solo:
+            if (not unlock_items or not local_items.issuperset(unlock_items)
+                or any(self.player in group["players"] and not set(unlock_names).isdisjoint(group.get("item_pool", ()))
+                       for group in multiworld.groups.values())):
+                return
+
+            # Give fill a chance if other items could open a local check before Qwark.
+            for item in multiworld.itempool:
+                if item.player != self.player or item.name not in unlock_names:
+                    state.collect(item, prevent_sweep=True)
+            state.sweep_for_advancements()
+            if qwark.can_reach(state):
+                return
+
         reachable_checks = sorted(
             location for location in multiworld.get_unfilled_locations(self.player)
             if location.address is not None and not location.locked
             and location.progress_type != LocationProgressType.EXCLUDED and location.can_reach(state)
         )
-        unlock_names = [RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS]
-        unlock_items = {item.name: (index, item) for index, item in enumerate(multiworld.itempool)
-                        if item.player == self.player and item.name in unlock_names}
         fallback_unlock = None
         for name in unlock_names:
             unlock = unlock_items.get(name)
@@ -346,14 +367,17 @@ class RaC3World(World):
                 fallback_unlock = unlock
             eligible_checks = [location for location in reachable_checks if location.can_fill(state, item)]
             if eligible_checks:
-                multiworld.itempool.pop(index)
-                self.random.choice(eligible_checks).place_locked_item(item)
+                if solo:
+                    multiworld.itempool.pop(index)
+                    self.random.choice(eligible_checks).place_locked_item(item)
                 return
 
         if fallback_unlock is None:
+            if not solo:
+                return
             raise OptionError(f"{self.player_name} has no item in the pool that can unlock Qwark on Florana. "
                               "Add a Heli-Pack or Charge Boots to starting inventory.")
-        if self.options.generation_behavior.value == self.options.generation_behavior.option_start_inventory:
+        if use_start_inventory:
             index, item = fallback_unlock
             multiworld.itempool[index] = self.create_filler()
             self.push_precollected(item)

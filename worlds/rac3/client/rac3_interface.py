@@ -21,6 +21,7 @@ from worlds.rac3.constants.action_type import ACTION_TYPE_NAMES, RAC3ACTIONTYPE
 from worlds.rac3.constants.check_type import CHECKTYPE
 from worlds.rac3.constants.cutscene_flag import RAC3CUTSCENEFLAG
 from worlds.rac3.constants.data.address import SAVE_DATA
+from worlds.rac3.constants.data.event import PLANET_COMPLETION_FLAGS
 from worlds.rac3.constants.data.gadget_def import RAC3_GADGETDEF_DATA_TABLE
 from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_data, filler_magnitude_data, gadget_data,
                                              infobot_data, ITEM_FROM_AP_CODE, ITEM_NAME_FROM_ID, item_to_status,
@@ -93,7 +94,7 @@ from worlds.rac3.constants.version import (GAME_ID_TO_OFFSET, GAME_ID_TO_VERSION
                                            PAL_GADGETDEF_OFFSET, PAL_SHIFTED_PLANETS, RAC3VERSION)
 from worlds.rac3.constants.weapon_mod import WEAPON_MOD_TO_WEAPON, WEAPON_TO_WEAPON_MODPACK, WEAPONMOD
 from worlds.rac3.constants.wrench import RAC3WRENCH
-from worlds.rac3.locations import get_challenge_locations, get_completion_location_names
+from worlds.rac3.locations import get_challenge_locations, get_completion_location_names, get_goal_planet_events
 
 
 class Rac3Interface(GameInterface):
@@ -1647,6 +1648,25 @@ class Rac3Interface(GameInterface):
     # Check Goal #
     ##############
 
+    def completed_planet_count(self) -> int:
+        """Count eligible planets whose completion conditions have been met."""
+        planet_events = get_goal_planet_events(self.options.arena, self.options.rangers)
+        addresses = {address for event in planet_events for address, _ in PLANET_COMPLETION_FLAGS[event]}
+        read_addresses = sorted(addresses)
+        progress = dict(zip(read_addresses, self._read8_batch(read_addresses), strict=True))
+        # The Daxx check can be restored via the Infobot byte and Skidd's check can be sent by proximity.
+        for location, (address, bit) in (
+            (RAC3LOCATION.DAXX_FACILITY, RAC3PROGRESSFLAG.DAXX_INFILTRATE_THE_FACILITY),
+            (RAC3LOCATION.OBANI_GEMINI_SKIDD, RAC3CUTSCENEFLAG.OBANI_BLACKWATER_ATTACK),
+        ):
+            if location in self.checked_locations:
+                progress[address] |= 1 << bit
+
+        return sum(
+            all(progress[address] & (1 << bit) for address, bit in PLANET_COMPLETION_FLAGS[event])
+            for event in planet_events
+        )
+
     def check_victory(self, server_locations) -> bool:
         """Returns a bool for if the current game state is 'completed' or not"""
         if not self.end_game:
@@ -1658,7 +1678,7 @@ class Rac3Interface(GameInterface):
                 return False
             if self.options.goal_skillpoints > self.skillpoints:
                 return False
-            if self.options.goal_planets > len(self.visited_planets):
+            if self.options.goal_planets and self.options.goal_planets > self.completed_planet_count():
                 return False
             if self.options.goal_completion:
                 completion_locations = get_completion_location_names(
@@ -3909,7 +3929,6 @@ class Rac3Interface(GameInterface):
         completed_requirements = "\n\nThe following requirements are already completed:"
         collected_sewer = self.crystals_current + self.crystals_traded
         collected_tbolts = self.titanium_bolt_count()
-        completed_planets = len(self.visited_planets)
         completion_locations = get_completion_location_names(
             (LOCATION_FROM_AP_CODE[code] for code in server_locations), bool(self.options.lock_cc)
         )
@@ -3936,6 +3955,7 @@ class Rac3Interface(GameInterface):
             else:
                 completed_requirements += "\n- Skillpoints requirement completed!"
         if self.options.goal_planets:
+            completed_planets = self.completed_planet_count()
             if self.options.goal_planets > completed_planets:
                 goal_conditions += f"\n- Planets completed ({completed_planets}/{self.options.goal_planets})"
             else:

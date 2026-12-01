@@ -3,10 +3,9 @@ import math
 from logging import DEBUG, getLogger
 from typing import TYPE_CHECKING
 
-from BaseClasses import CollectionRule, CollectionState
+from BaseClasses import CollectionRule, CollectionState, Location
 from worlds.generic.Rules import add_rule
 from worlds.rac3.constants.data.item import infobot_data
-from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE
 from worlds.rac3.constants.event import BASE_PLANETS, RAC3EVENT
 from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.locations.general import RAC3LOCATION
@@ -44,19 +43,19 @@ def set_rules(world: "RaC3World"):
     completion_locations = tuple(locations_by_name[name] for name in completion_names)
     completion_location_count = len(completion_locations)
     required_completion_count = (world.options.goal_completion.value * completion_location_count + 99) // 100
+    skillpoint_locations = tuple(
+        loc for name, loc in locations_by_name.items()
+        if name in location_groups[RAC3TAG.SKILLPOINT]
+        and not (world.command_center_locked and name == RAC3SKILLPOINT.COMMAND_CENTER_GERMS)
+    )
     # The bolt tag also includes the collector trophy, so it must not count itself.
-    # Locked Command Center checks cannot contribute to their own unlock condition.
-    tag_locations = {
-        tag: tuple(
-            loc for name, loc in locations_by_name.items()
-            if name in location_groups[tag]
-            and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
-            and not (tag == RAC3TAG.SKILLPOINT and loc.is_event)
-            and not (world.options.lock_command_center.value
-                     and RAC3_LOCATION_DATA_TABLE[name].REGION == RAC3REGION.COMMAND_CENTER)
-        )
-        for tag in (RAC3TAG.SKILLPOINT, RAC3TAG.T_BOLT)
-    }
+    titanium_bolt_locations = tuple(
+        loc for name, loc in locations_by_name.items()
+        if name in location_groups[RAC3TAG.T_BOLT]
+        and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
+        and not (world.options.lock_command_center.value and loc.parent_region.name == RAC3REGION.COMMAND_CENTER)
+    )
+    titanium_bolt_location_count = len(titanium_bolt_locations)
 
     def all_locations(tag: str, skip: str = "") -> CollectionRule:
         """check if all locations with this tag can be reached
@@ -116,23 +115,21 @@ def set_rules(world: "RaC3World"):
             return True
         return False
 
-    def can_reach_tags(state: CollectionState, tag: str, count: int) -> bool:
-        """Check whether the requested number of eligible tagged locations is reachable.
-
+    def can_reach_locations(state: CollectionState, locations: tuple[Location, ...], count: int) -> bool:
+        """Check whether at least count locations are reachable.
+        
         :param state: Current collection state of the multiworld
-        :param tag: name of location tag to check
+        :param locations: tuple of locations to check
         :param count: location count required to be reachable
 
         :return: True if the amount of reachable locations is greater than or equal to 'count'
         """
-        check = tag_locations[tag]
-        remaining = min(count, len(check))
-        if remaining <= 0:
+        if count <= 0:
             return True
-        for loc in check:
-            if loc.can_reach(state):
-                remaining -= 1
-                if remaining == 0:
+        for location in locations:
+            if location.can_reach(state):
+                count -= 1
+                if count == 0:
                     return True
         return False
 
@@ -419,7 +416,8 @@ def set_rules(world: "RaC3World"):
         RAC3SKILLPOINT.PHOENIX_ARCADE: lambda state: state.has(RAC3ITEM.PROGRESSIVE_VIDCOMIC, world.player, 5),
         RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR:
             lambda state: state.has(RAC3ITEM.TITANIUM_BOLT, world.player, 40) or (
-                world.options.titanium_bolts.value == 0 and can_reach_tags(state, RAC3TAG.T_BOLT, 40)),
+                world.options.titanium_bolts.value == 0
+                and can_reach_locations(state, titanium_bolt_locations, min(40, titanium_bolt_location_count))),
         RAC3TROPHY.PHOENIX_FRIEND_OF_THE_RANGERS:
             all_locations(RAC3TAG.RANGERS, RAC3TROPHY.PHOENIX_FRIEND_OF_THE_RANGERS),
         RAC3TROPHY.PHOENIX_ANNIHILATION_NATION_CHAMPION:
@@ -1955,13 +1953,14 @@ def set_rules(world: "RaC3World"):
 
         RAC3EVENT.NANOTECH[0]: rules_dict.get(f"Nanotech Milestone: {world.options.goal_nano.value}", lambda _: True),
 
-        RAC3EVENT.T_BOLT[0]:
-            lambda state: state.has(RAC3ITEM.TITANIUM_BOLT, world.player, world.options.goal_tbolts.value) or
-                          (world.options.titanium_bolts.value == 0 and can_reach_tags(state, RAC3TAG.T_BOLT,
-                                                                                      world.options.goal_tbolts.value)),
+        RAC3EVENT.T_BOLT[0]: lambda state: (
+            state.has(RAC3ITEM.TITANIUM_BOLT, world.player, world.options.goal_tbolts.value)
+            or (world.options.titanium_bolts.value == 0 and can_reach_locations(
+                state, titanium_bolt_locations, min(world.options.goal_tbolts.value, titanium_bolt_location_count)))
+        ),
 
-        RAC3EVENT.SKILLS[0]: lambda state: can_reach_tags(state, RAC3TAG.SKILLPOINT,
-                                                          world.options.goal_skillpoints.value),
+        RAC3EVENT.SKILLS[0]: lambda state: can_reach_locations(
+            state, skillpoint_locations, world.options.goal_skillpoints.value),
 
         RAC3EVENT.PLANETS[0]: lambda state: state.has_from_list(planets, world.player,
                                                                 world.options.goal_planets.value),

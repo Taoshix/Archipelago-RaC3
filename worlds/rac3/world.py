@@ -113,6 +113,9 @@ class RaC3World(World):
             self.options.goal_nano.value = 100
             rac3_logger.info(f"Player: {self.player_name} had their required nanotech reduced to 100 "
                             f"because New Game+ start is disabled")
+        if self.options.goal_museum.value and not self.options.ngplus_items.value:
+            self.options.ngplus_items.value = self.options.ngplus_items.option_true
+            rac3_logger.info(f"Player: {self.player_name} had New Game+ Items enabled for the Museum goal")
         return
 
     def create_item(self, name: str) -> Item:
@@ -120,10 +123,6 @@ class RaC3World(World):
 
     def dead_seed_check(self) -> None:
         """Check for option combinations that will result in a dead seed and raise an OptionError to warn the player"""
-        if not self.using_ut and self.options.goal_museum.value and not self.options.ngplus_items.value:
-            raise OptionError(f"For {self.player_name}, goal_museum requires ngplus_items to earn the Omega Arsenal trophy. "
-                              "Enable ngplus_items or disable goal_museum.")
-
         nanotech_locations = get_nanotech_locations(self.options)
         no_nanotech_locations = not nanotech_locations
 

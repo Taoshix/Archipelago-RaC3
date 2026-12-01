@@ -110,6 +110,10 @@ class RaC3World(World):
             self.options.goal_museum.value = False
             rac3_logger.info(f"Player: {self.player_name} had their required Insomniac Museum removed as it is not "
                              f"possible to reach before Command Center, which is locked by it")
+        if self.options.goal_nano.value > 100 and not self.options.ngplus_start.value:
+            self.options.goal_nano.value = 100
+            rac3_logger.info(f"Player: {self.player_name} had their required nanotech reduced to 100 "
+                            f"because New Game+ start is disabled")
         return
 
     def create_item(self, name: str) -> Item:

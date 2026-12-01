@@ -3,11 +3,14 @@
 from typing import Iterable, Iterator, TYPE_CHECKING
 
 from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA
+from worlds.rac3.constants.event import BASE_PLANETS, RAC3EVENT
 from worlds.rac3.constants.locations.general import RAC3LOCATION
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.trophies import RAC3TROPHY
 from worlds.rac3.constants.locations.vendors import RAC3VENDORLOCATION
 from worlds.rac3.constants.region import RAC3REGION
+from worlds.rac3.options.arena_options import Arena
+from worlds.rac3.options.rangers_options import Rangers
 
 if TYPE_CHECKING:
     from worlds.rac3.world import RaC3World
@@ -48,6 +51,20 @@ def get_location_names() -> dict[str, int]:
 def get_from_tag(tag) -> set[str]:
     """Return a set of location names that match the given tag"""
     return {loc for loc in RAC3_LOCATION_DATA_TABLE.keys() if tag in RAC3_LOCATION_DATA_TABLE[loc].TAGS}
+
+
+def get_goal_planet_events(arena: int, rangers: int) -> list[str]:
+    """Return the planet completion events eligible for the goal."""
+    planets = BASE_PLANETS.copy()
+    if arena == Arena.option_all:
+        planets.append(RAC3EVENT.AN_COMPLETE[1])
+    if rangers in (Rangers.option_story_missions, Rangers.option_all):
+        planets.extend([
+            RAC3EVENT.MARCADIA_COMPLETE[1],
+            RAC3EVENT.BLACKWATER_CITY_COMPLETE[1],
+            RAC3EVENT.ARIDIA_COMPLETE[1],
+        ])
+    return planets
 
 
 def get_end_locations(world: "RaC3World") -> set[str]:

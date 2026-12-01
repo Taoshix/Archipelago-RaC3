@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from BaseClasses import CollectionRule, CollectionState, Location
 from worlds.generic.Rules import add_rule
 from worlds.rac3.constants.data.item import infobot_data
-from worlds.rac3.constants.event import BASE_PLANETS, RAC3EVENT
+from worlds.rac3.constants.event import RAC3EVENT
 from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.locations.general import RAC3LOCATION
 from worlds.rac3.constants.locations.nanotech import RAC3NANOTECH
@@ -20,7 +20,7 @@ from worlds.rac3.constants.locations.weapon_levels import RAC3WEAPONLEVEL
 from worlds.rac3.constants.options import RAC3OPTION
 from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.shortcuts import RAC3SHORTCUTS
-from worlds.rac3.locations import get_completion_location_names, location_groups
+from worlds.rac3.locations import get_completion_location_names, get_goal_planet_events, location_groups
 
 if TYPE_CHECKING:
     from worlds.rac3.world import RaC3World
@@ -188,12 +188,7 @@ def set_rules(world: "RaC3World"):
     if ngplus_enabled:
         progressive_requirement += 5 if world.options.ngplus_items.value else 4
 
-    planets: list = [loc for loc in BASE_PLANETS]
-    if world.options.arena.value:
-        planets.append(RAC3EVENT.AN_COMPLETE[1])
-    if world.options.rangers.value & 1:
-        planets.extend([RAC3EVENT.MARCADIA_COMPLETE[1], RAC3EVENT.BLACKWATER_CITY_COMPLETE[1],
-                        RAC3EVENT.ARIDIA_COMPLETE[1]])
+    planets = get_goal_planet_events(world.options.arena.value, world.options.rangers.value)
 
     progressive_wrench_requirement = 1
     a_wrench = 1

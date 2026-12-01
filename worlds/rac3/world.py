@@ -15,8 +15,8 @@ from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.shortcuts import RAC3SHORTCUTS
 from worlds.rac3.items import (create_item, create_itempool, get_filler_selection, process_start_inventory,
                                starting_planets, starting_weapons)
-from worlds.rac3.locations import (get_completion_location_names, get_location_names, get_region_locations,
-                                   get_total_locations, location_groups)
+from worlds.rac3.locations import (get_completion_location_names, get_goal_planet_events, get_location_names,
+                                   get_region_locations, get_total_locations, location_groups)
 from worlds.rac3.rac3options import RaC3Options
 from worlds.rac3.regions import create_regions, get_nanotech_locations, get_regions
 from worlds.rac3.rules import set_rules
@@ -92,18 +92,12 @@ class RaC3World(World):
 
     def sanitize_options(self):
         """Reads the YAML options and adjusts them to sensible values"""
-        if self.options.goal_planets.value > 0:
-            planets = self.options.goal_planets.value
-            if self.options.rangers.value in [self.options.rangers.option_none,
-                                              self.options.rangers.option_optional_missions]:
-                planets -= 3  # Marcadia, Blackwater City, Aridia
-            if self.options.arena.value != self.options.arena.option_all:
-                planets -= 1  # AN
-            if planets != self.options.goal_planets.value:
-                self.options.goal_planets.value = planets if planets > 0 else 0
-                rac3_logger.info(
-                    f"Player: {self.player_name} had their required planets reduced to "
-                    f"{self.options.goal_planets.value} due to disabled settings")
+        eligible_planets = get_goal_planet_events(self.options.arena.value, self.options.rangers.value)
+        if self.options.goal_planets.value > len(eligible_planets):
+            self.options.goal_planets.value = len(eligible_planets)
+            rac3_logger.info(
+                f"Player: {self.player_name} had their required planets reduced to "
+                f"{self.options.goal_planets.value} due to disabled settings")
         if (self.command_center_locked
             and self.options.goal_skillpoints.value == self.options.goal_skillpoints.range_end):
             self.options.goal_skillpoints.value -= 1  # Spread Your Germs Skillpoint

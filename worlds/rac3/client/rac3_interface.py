@@ -57,7 +57,7 @@ from worlds.rac3.constants.locations.challenge_description import (
     GAUNTLET_DESCRIPTION, GAUNTLET_DESCRIPTORS, NATION_CHALLENGE_SIZE,
     NATION_CHALLENGE_TABLE, VR_TRAINING_DESCRIPTION, VR_TRAINING_NAME, VR_TRAINING_NAME_ADDRESS,
 )
-from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION, RANGER_MISSION_CHAINS
+from worlds.rac3.constants.locations.general import RAC3LOCATION, RANGER_MISSION_CHAINS
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.trophies import RAC3TROPHY
@@ -78,6 +78,9 @@ from worlds.rac3.constants.options import RAC3OPTION
 from worlds.rac3.constants.player_action import PLAYER_ACTION_NAMES, RAC3PLAYERACTION
 from worlds.rac3.constants.player_type import ONE_HP_CHALLENGE_CHARACTERS, PLAYER_TYPE_TO_NAME, RAC3PLAYERTYPE
 from worlds.rac3.constants.progress_flag import HALO_JUMP_TO_REGION, RAC3PROGRESSFLAG
+from worlds.rac3.constants.ranger_missions import (
+    RANGER_AVAILABILITY_BRANCH, RANGER_AVAILABILITY_BRANCH_OFFSET, RANGER_AVAILABILITY_DELAY_SLOT, RANGER_MISSION_PATCHES,
+)
 from worlds.rac3.constants.region import (INVALID_PLANETS, PLANET_GADGETDEF_OFFSET, PLANET_LOAD_OFFSET,
                                           PLANET_NAME_FROM_ID,
                                           PLANET_VENDOR_OFFSET, PLANETS_WITH_BOLT_CRANK_PUZZLES,
@@ -783,16 +786,18 @@ class Rac3Interface(GameInterface):
         self._write_bytes(start, bytes(data))
         self.galactic_map_text_pointer_list = self.address_convert(pointer_list)
 
+    def setup_ranger_mission_hooks(self) -> None:
+        """Stage the hooks so a newly loaded Ranger overlay can be patched on the first update."""
+        for patch in RANGER_MISSION_PATCHES.values():
+            availability = patch.availability_address(self.current_game)
+            if availability is not None:
+                code = patch.code_cave(availability, self.address_convert)
+                self._write_bytes(patch.code_address, code, should_convert=False)
+
     def speedup_setup(self):
         """One time setup of speedup options when starting a new session"""
         if self.options.shortcuts.get(RAC3SHORTCUTS.HOLOSTAR_CLANK, False):
             self._write8(RAC3_REGION_DATA_TABLE[RAC3REGION.HOLOSTAR_STUDIOS_CLANK].VISIT_ADDRESS, 1)
-        if self.options.speedups.get(RAC3SPEEDUPS.MISSIONS, False):
-            self._write_bits(RAC3PROGRESSFLAG.ARIDIA_5TH_MISSION_COMPLETE)  # Aridia final mission access
-            for loc, addr in MISSION_COUNTS.items():
-                if RAC3_LOCATION_DATA_TABLE[loc].REGION not in [RAC3REGION.STARSHIP_PHOENIX,
-                                                                RAC3REGION.ANNIHILATION_NATION]:
-                    self._write8(addr, 1)
 
     def setup_settings(self):
         """Update in game settings based on the slot options"""
@@ -1467,12 +1472,6 @@ class Rac3Interface(GameInterface):
             )
         if pos_loc:
             if pos_check:
-                logger.debug(f"{location} checked, {len(self.checked_locations) / self.pre_end}% completion")
-                self.checked_locations.add(location)
-                return True
-            return False
-        if location == RAC3LOCATION.ARIDIA_RANGERS_5 and self.options.speedups.get(RAC3SPEEDUPS.MISSIONS, False):
-            if self._read8(MISSION_COUNTS[location]) > 1:  # Aridia final mission needs special checks
                 logger.debug(f"{location} checked, {len(self.checked_locations) / self.pre_end}% completion")
                 self.checked_locations.add(location)
                 return True
@@ -2315,10 +2314,10 @@ class Rac3Interface(GameInterface):
                 secondary_counts.append((group, group_checked, group_total))
         return format_planet_location_counts(checked, total, secondary_counts)
 
-    def overwrite_challenge_descriptions(self):
-        """Overwrite challenge description strings with the archipelago item names."""
+    def overwrite_challenge_descriptions(self) -> bool:
+        """Queue challenge reward texts and report whether any pointers need updating."""
         if self.between_planets:
-            return
+            return False
 
         replacements = {
             text_id: self.challenge_string_pointers[location.NAME]
@@ -2327,12 +2326,12 @@ class Rac3Interface(GameInterface):
             for text_id in location.DESCRIPTION_TEXT_IDS
         }
         if not replacements:
-            return
+            return False
 
         rows = self.find_strings_by_id(replacements)
         table = self.string_table
         if not rows or table is None:
-            return
+            return False
 
         descriptors = {text_id: self.challenge_description_descriptor(text_id) for text_id in rows}
         addresses = list(rows.values())
@@ -2355,9 +2354,11 @@ class Rac3Interface(GameInterface):
             if descriptor is not None and live[description_address] != text_id:
                 writes[description_address] = text_id
 
-        if writes and self.get_string_table() == table:
-            for address, value in writes.items():
-                self._write32(address, value, should_convert=False)
+        if not writes or self.get_string_table() != table:
+            return False
+        for address, value in writes.items():
+            self._write32(address, value, should_convert=False)
+        return True
 
     def challenge_description_descriptor(self, text_id: int) -> tuple[int, int, int] | None:
         """Return the name field and the expected title and description IDs."""
@@ -3254,6 +3255,28 @@ class Rac3Interface(GameInterface):
         for address, patched in pending:
             self._write32(address, patched, should_convert=False)
 
+    def ranger_mission_cycler(self) -> bool:
+        """Allow unfinished Ranger missions without their previous mission clears."""
+        patch = RANGER_MISSION_PATCHES.get(self.planet)
+        if (patch is None or self.between_planets or self.is_reloading
+            or self.game_state_value in (RAC3GAMESTATE.PAUSED, RAC3GAMESTATE.PLANET_CHANGE)):
+            return False  # Keep the row numbering stable while a mission menu is open.
+        availability = patch.availability_address(self.current_game)
+        if availability is None:
+            return False
+
+        address = availability + RANGER_AVAILABILITY_BRANCH_OFFSET
+        branch, delay = self._read32_batch([address, address + 4], should_convert=False)
+        if branch != RANGER_AVAILABILITY_BRANCH or delay != RANGER_AVAILABILITY_DELAY_SLOT:
+            return False
+
+        code = patch.code_cave(availability, self.address_convert)
+        if self._read_bytes(patch.code_address, len(code), should_convert=False) != code:
+            self._write_bytes(patch.code_address, code, should_convert=False)
+        else:
+            self._write32(address, 0x08000000 | (patch.code_address >> 2), should_convert=False)
+        return True
+
     def patch_cycler(self):
         """Apply runtime instruction patches based on current planet."""
         planet_patches = self.get_planet_patch_instructions()
@@ -3452,11 +3475,6 @@ class Rac3Interface(GameInterface):
                         self.force_respawn()
 
                     self._write_bits(check)
-        # if self.options.speedups.get(RAC3SPEEDUPS.MISSIONS, False):
-        #     for check, region in RANGER_TO_REGION.items():
-        #         if self.planet in region:
-        #             if region == RAC3REGION.ARIDIA:
-        #                 pass
 
     def hacker_cycler(self):
         """Finds hacker puzzle doors on current planet and marks all hacker puzzles complete if hacker is unlocked."""

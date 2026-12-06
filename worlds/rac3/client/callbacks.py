@@ -184,6 +184,7 @@ async def _handle_game_ready(ctx: "Context") -> None:
             logger.info("Setting up codecave...")
             ctx.code_cave_setup = False
             await handle_codecave(ctx)
+            ctx.game_interface.setup_ranger_mission_hooks()
             logger.info("Adding Speedups...")
             ctx.game_interface.speedup_setup()
             ctx.game_interface.batch_write()
@@ -223,6 +224,8 @@ async def update(ctx: "Context") -> None:
     ctx.game_interface.early_update()
     # Check codecave and set values if needed
     await handle_codecave(ctx)
+    # Check challenge menus and update descriptions if needed
+    await handle_challenge_menus(ctx)
     # Skip the intro and set the Veldin flags if the option is enabled
     await handle_intro_skip(ctx)
     # Check received items
@@ -240,7 +243,6 @@ async def update(ctx: "Context") -> None:
     # Check the vendor
     await handle_vendors(ctx)
     if ctx.code_cave_setup:
-        ctx.game_interface.overwrite_challenge_descriptions()
         ctx.game_interface.overwrite_pda_vendor_prompts()
     # Check sequence breaks
     await handle_sequence_break(ctx)
@@ -309,6 +311,14 @@ async def handle_codecave(ctx: "Context") -> None:
         )
     ctx.game_interface.setup_code_cave(vendor_strings, challenge_strings)
     ctx.code_cave_setup = True
+
+
+async def handle_challenge_menus(ctx: "Context") -> None:
+    """Apply Ranger mission selection and reward preview updates early in the cycle."""
+    ranger_writes = ctx.game_interface.ranger_mission_cycler()
+    description_writes = ctx.code_cave_setup and ctx.game_interface.overwrite_challenge_descriptions()
+    if ranger_writes or description_writes:
+        ctx.game_interface.batch_write()
 
 
 async def handle_intro_skip(ctx: "Context") -> None:

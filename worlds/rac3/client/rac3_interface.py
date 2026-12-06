@@ -30,7 +30,7 @@ from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_d
 from worlds.rac3.constants.data.location import (LOCATION_FROM_AP_CODE, LOCATION_TO_INFOBOT_FLAG,
                                                  RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, REGION_TO_INFOBOT_LOCATION)
 from worlds.rac3.constants.data.position import RAC3POSITIONDATA
-from worlds.rac3.constants.data.region import INFOBOT_FROM_PLANET, PLANET_FROM_INFOBOT, RAC3_REGION_DATA_TABLE
+from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET, PLANET_FROM_INFOBOT, RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.ship_slot import RAC3_SHIP_DATA_TABLE
 from worlds.rac3.constants.data.shortcut import RAC3_SHORTCUT_DATA_TABLE
 from worlds.rac3.constants.data.status import QUICK_SELECT_ADDRESSES
@@ -61,7 +61,7 @@ from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.trophies import RAC3TROPHY
-from worlds.rac3.constants.locations.vendors import MEGA_WEAPON_VENDOR_LOCATIONS
+from worlds.rac3.constants.locations.vendors import MEGA_WEAPON_VENDOR_LOCATIONS, RAC3VENDORLOCATION
 from worlds.rac3.constants.mega_vendor import (
     MEGA_PURCHASE_CALL_PATCH, MEGA_PURCHASE_HOOK, MEGA_STOCK_BRANCH, MEGA_STOCK_BRANCH_OFFSET,
     MEGA_STOCK_BRANCH_PATCH, MEGA_VENDOR_GAME_INDEX, MEGA_VENDOR_PURCHASE_CALLS,
@@ -73,6 +73,7 @@ from worlds.rac3.constants.messages.text_format import CLASSIFICATION_TO_COLOR, 
 from worlds.rac3.constants.messages.text_strings import RAC3TEXTFORMATSTRING
 from worlds.rac3.constants.moby_flag import (BOLT_CRANK_TO_REGION, HACKER_PUZZLE_TO_DOOR_IDS, HACKER_PUZZLE_TO_REGION,
                                              REFRACTOR_PUZZLE_TO_REGION, TYHRRANOID_PUZZLE_TO_REGION)
+from worlds.rac3.constants.nation import NATION_1_CHALLENGE_MASK, NATION_2_CHALLENGE_MASK, NATION_MENU_PATCHES
 from worlds.rac3.constants.options import RAC3OPTION
 from worlds.rac3.constants.player_action import PLAYER_ACTION_NAMES, RAC3PLAYERACTION
 from worlds.rac3.constants.player_type import ONE_HP_CHALLENGE_CHARACTERS, PLAYER_TYPE_TO_NAME, RAC3PLAYERTYPE
@@ -957,12 +958,8 @@ class Rac3Interface(GameInterface):
         for region, region_data in RAC3_REGION_DATA_TABLE.items():
             if region in self.visited_planets:
                 continue
-            unlock_item = INFOBOT_FROM_PLANET.get(region, None)
-            if unlock_item is not None:
-                unlock_data = self.UnlockItem.get(unlock_item, None)
-                # skip planets that are not unlocked yet
-                if not unlock_data:
-                    continue
+            if region in INFOBOTS_FROM_PLANET and not self.get_planet_ship_slot(region):
+                continue
             # only read visited flag for newly-unlocked, unvisited planets
             if self._read8(region_data.VISIT_ADDRESS):
                 self.visited_planets.add(region)
@@ -976,8 +973,8 @@ class Rac3Interface(GameInterface):
                 if item == RAC3ITEM.RY3N0 and not self.options.ngplus_vendors:
                     continue
                 planet = WEAPON_VENDOR_LOCATION_TO_UNLOCK_REGION[loc]
-                if self.options.vendor_access:
-                    if item not in already_sold and self.UnlockItem[INFOBOT_FROM_PLANET[planet]]:
+                if self.options.vendor_access or loc == RAC3VENDORLOCATION.NATION_AGENTS:
+                    if item not in already_sold and self.get_planet_ship_slot(planet):
                         if loc in self.checked_locations:
                             already_sold.add(item)
                         else:
@@ -1027,7 +1024,7 @@ class Rac3Interface(GameInterface):
         for location, item in ARMOR_VENDOR_LOCATION_TO_ITEM.items():
             planet = ARMOR_VENDOR_LOCATION_TO_UNLOCK_REGION[location]
             if self.options.vendor_access:
-                if item not in already_sold and self.UnlockItem[INFOBOT_FROM_PLANET[planet]]:
+                if item not in already_sold and self.get_planet_ship_slot(planet):
                     if location in self.checked_locations:
                         already_sold.add(item)
                     else:
@@ -1157,11 +1154,14 @@ class Rac3Interface(GameInterface):
                         f"{RAC3TEXTFORMATSTRING.NORMAL}from "
                         f"{RAC3TEXTFORMATSTRING.GREEN}{other_player}")
         logger.debug(f"Item received: {ITEM_FROM_AP_CODE[item_code]}, AP code: {item_code}")
-        if name in infobot_data.keys():
+        if name in infobot_data:
             if self.UnlockItem[name]:
                 return
-            self.UnlockItem[RAC3SHIPSLOT.SLOT_0] += 1
-            self.UnlockItem[name] = self.UnlockItem[RAC3SHIPSLOT.SLOT_0]
+            planet_slot = self.get_planet_ship_slot(PLANET_FROM_INFOBOT[name])
+            if not planet_slot:
+                self.UnlockItem[RAC3SHIPSLOT.SLOT_0] += 1
+                planet_slot = self.UnlockItem[RAC3SHIPSLOT.SLOT_0]
+            self.UnlockItem[name] = planet_slot
         else:
             self.UnlockItem[name] += 1
         if name in WEAPON_TO_WEAPON_MODPACK.values():
@@ -2245,7 +2245,7 @@ class Rac3Interface(GameInterface):
         region = PLANET_NAME_FROM_ID.get(int.from_bytes(row[:4], "little"))
         text = b"\x00"
         text_scale = RAC3GALACTICMAP.DEFAULT_TEXT_SCALE
-        if region in INFOBOT_FROM_PLANET and row[4] == 1:
+        if region in INFOBOTS_FROM_PLANET and row[4] == 1:
             display, scale = self.format_galactic_map_counts(region, server_locations, checked_locations)
             encoded = display.encode("ascii") + b"\x00"
             if len(encoded) <= RAC3GALACTICMAP.TEXT_BUFFER_SIZE:
@@ -2505,6 +2505,7 @@ class Rac3Interface(GameInterface):
         self.multiplier_cycler()
         self.diminishing_returns_cycler()
         self.challenge_mode_cycler()
+        self.nation_challenge_cycler()
         self.patch_cycler()
         self.overflow_fix()
         self.process_delayed_things_cycler()
@@ -2615,13 +2616,17 @@ class Rac3Interface(GameInterface):
             and self.planet == RAC3REGION.QWARKS_HIDEOUT):
             self._write8(gadget_data[RAC3ITEM.PDA].UNLOCK_ADDRESS, 0)
 
+    def get_planet_ship_slot(self, planet: str) -> int:
+        """Return the shared ship slot assigned by the first Infobot for this planet."""
+        return max((self.UnlockItem.get(item, 0) for item in INFOBOTS_FROM_PLANET.get(planet, ())), default=0)
+
     def planet_cycler(self):
         """Handles unlocking planets if their "infobot" has been collected"""
-        for name in infobot_data.keys():
-            planet = RAC3_REGION_DATA_TABLE[PLANET_FROM_INFOBOT[name]]
-            if self.UnlockItem[name]:
-                addr = RAC3_SHIP_DATA_TABLE[SHIP_SLOTS[self.UnlockItem[name] - 1]].SLOT_ADDRESS
-                self._write8(addr, planet.ID)
+        for region in INFOBOTS_FROM_PLANET:
+            slot = self.get_planet_ship_slot(region)
+            if slot:
+                address = RAC3_SHIP_DATA_TABLE[SHIP_SLOTS[slot - 1]].SLOT_ADDRESS
+                self._write8(address, RAC3_REGION_DATA_TABLE[region].ID)
         for number, slot in enumerate(SHIP_SLOTS):
             self.ship_slot_limit = self.UnlockItem[RAC3SHIPSLOT.SLOT_0]
             if number >= self.ship_slot_limit:
@@ -3214,6 +3219,40 @@ class Rac3Interface(GameInterface):
             self._write8(addr, 1 if self.UnlockItem[name] else 0)
             if not self.UnlockItem[name] and name in item_to_status:
                 self._write8(item_to_status[name], 0)
+
+    def nation_challenge_cycler(self) -> None:
+        """Allow the challenges supplied by the received Nation Infobots, in any order."""
+        if (self.planet != RAC3REGION.ANNIHILATION_NATION or self.between_planets or self.is_reloading
+            or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
+            return
+        patch = NATION_MENU_PATCHES.get(self.current_game)
+        if patch is None:
+            return
+        allowed = 0
+        if self.UnlockItem[RAC3ITEM.ANNIHILATION_NATION_1]:
+            allowed |= NATION_1_CHALLENGE_MASK
+        if self.UnlockItem[RAC3ITEM.ANNIHILATION_NATION_2]:
+            allowed |= NATION_2_CHALLENGE_MASK
+        patches = patch.instruction_patches()
+        mask_address = RAC3INSTRUCTION.NATION_ALLOWED_CHALLENGES
+        current_mask, *words = self._read32_batch([mask_address, *patches], should_convert=False)
+        if current_mask != allowed:
+            self._write32(mask_address, allowed, should_convert=False)
+        pending = []
+        for (address, (original, patched)), current in zip(patches.items(), words):
+            if current == original:
+                pending.append((address, patched))
+            elif current != patched:
+                return
+        if not pending:
+            return
+
+        code = patch.code_cave()
+        if self._read_bytes(RAC3INSTRUCTION.NATION_BUILD_CHALLENGES, len(code), should_convert=False) != code:
+            self._write_bytes(RAC3INSTRUCTION.NATION_BUILD_CHALLENGES, code, should_convert=False)
+            return  # Publish the hooks after the code cave writes have been flushed.
+        for address, patched in pending:
+            self._write32(address, patched, should_convert=False)
 
     def patch_cycler(self):
         """Apply runtime instruction patches based on current planet."""

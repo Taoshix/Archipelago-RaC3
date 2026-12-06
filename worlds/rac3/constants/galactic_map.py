@@ -1,6 +1,6 @@
 """Galactic Map destination rows and the objective text box."""
 
-from worlds.rac3.constants.data.region import INFOBOT_FROM_PLANET
+from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET
 from worlds.rac3.constants.locations.general import RAC3LOCATION
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
@@ -149,7 +149,7 @@ class RAC3GALACTICMAP:
     def get_rows_address(planet: str) -> int | None:
         """Return the US-relative row address for use with address_convert."""
         # Phoenix Assault has a ship menu and shares the Starship Phoenix Infobot.
-        if planet not in INFOBOT_FROM_PLANET and planet != RAC3REGION.PHOENIX_ASSAULT:
+        if planet not in INFOBOTS_FROM_PLANET and planet != RAC3REGION.PHOENIX_ASSAULT:
             return None
         return RAC3STATUS.GALACTIC_MAP_ROWS_BASE + PLANET_ROWS_OFFSET[planet]
 

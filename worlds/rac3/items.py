@@ -7,9 +7,11 @@ from BaseClasses import Item, ItemClassification
 from worlds.rac3.constants.data.item import (infobot_data, item_counts, item_table, NAME_TO_PROG_DICT,
                                              ngplus_item_counts, PROG_TO_NAME_DICT, progressive_data, RAC3ITEMDATA,
                                              titanium_bolt_data, vidcomic_health_data)
+from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET
 from worlds.rac3.constants.item_tags import RAC3ITEMTAG
 from worlds.rac3.constants.items import MEGA_WEAPON_UPGRADES, RAC3ITEM
 from worlds.rac3.constants.options import RAC3OPTION
+from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.shortcuts import RAC3SHORTCUTS
 from worlds.rac3.rac3options import RaC3Options
 
@@ -193,9 +195,15 @@ def starting_weapons(world: "RaC3World") -> None:
 
 def starting_planets(world: "RaC3World") -> None:
     """Chooses the planets randomly selected for the player to start with"""
+    starting_inventory = world.options.start_inventory_from_pool.value
     planet_list: list[str] = [infobot for infobot in infobot_data.keys() if
-                              infobot not in world.options.start_inventory_from_pool.value]
+                              infobot not in starting_inventory]
     planet_list = remove_dead_starting_planets(world, planet_list)
+    nation_infobots = INFOBOTS_FROM_PLANET[RAC3REGION.ANNIHILATION_NATION]
+    if any(infobot in starting_inventory for infobot in nation_infobots):
+        planet_list = [infobot for infobot in planet_list if infobot not in nation_infobots]
+    elif all(infobot in planet_list for infobot in nation_infobots):
+        planet_list.remove(world.random.choice(nation_infobots))
     if len(planet_list) > 1:  # [Phoenix], [Florana], or [Other]
         world.random.shuffle(planet_list)
         if world.options.shortcuts.value.get(RAC3SHORTCUTS.VELDIN_SKIP, False):
@@ -252,10 +260,13 @@ def remove_dead_starting_planets(world: "RaC3World", current_planet_list: list[s
         and world.options.weapon_vendors.value == 0):
         unreachable.append(RAC3ITEM.HOLOSTAR_STUDIOS)
 
-    # If no Arena challenges are locations or only the second half is,
-    # Annihilation Nation is unreachable from the start
-    if (world.options.arena.value == 0 or world.options.arena.value == 2) and world.options.weapon_vendors.value == 0:
-        unreachable.append(RAC3ITEM.ANNIHILATION_NATION)
+    # Either Infobot reaches the Agents of Doom vendor. With vendors off,
+    # only consider halves that contribute arena locations.
+    if not world.options.weapon_vendors.value:
+        if world.options.arena.value in (0, 2):
+            unreachable.append(RAC3ITEM.ANNIHILATION_NATION_1)
+        if world.options.arena.value in (0, 1):
+            unreachable.append(RAC3ITEM.ANNIHILATION_NATION_2)
 
     # If you don't start with clank, you cant do leviathan
     # If you also don't have titanium bolts, you can't get the one before first hypershot node

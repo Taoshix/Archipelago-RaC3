@@ -36,7 +36,7 @@ class TestNationRules(RAC3TestBase):
             while state.has(item.name, self.player):
                 state.remove(item)
         for name in (RAC3ITEM.FLORANA, RAC3ITEM.STARSHIP_PHOENIX):
-            state.collect(self.world.create_item(name))
+            state.collect(self.world.create_item(name), prevent_sweep=True)
 
         an1 = self.world.get_location(RAC3LOCATION.NATION_CHAMPIONSHIP_BOUT)
         an2 = self.world.get_location(RAC3LOCATION.NATION_CHAMPIONSHIP_BOUT_II)
@@ -44,14 +44,14 @@ class TestNationRules(RAC3TestBase):
         agents = self.world.get_location(RAC3VENDORLOCATION.NATION_AGENTS)
         self.assertFalse(agents.can_reach(state))
 
-        state.collect(second)
+        state.collect(second, prevent_sweep=True)
         self.assertTrue(agents.can_reach(state))
         self.assertFalse(an1.can_reach(state))
         self.assertTrue(an2.can_reach(state))
         self.assertTrue(scorpio_reward.can_reach(state))
 
         state.remove(second)
-        state.collect(first)
+        state.collect(first, prevent_sweep=True)
         self.assertTrue(agents.can_reach(state))
         self.assertTrue(an1.can_reach(state))
         self.assertFalse(an2.can_reach(state))

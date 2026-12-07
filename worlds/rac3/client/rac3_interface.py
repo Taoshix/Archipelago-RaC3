@@ -857,8 +857,7 @@ class Rac3Interface(GameInterface):
                                         RAC3LOCATION.NATION_THE_TERRIBLE_TWO].CHECK_ADDRESS[0].ADDRESS)
         self.boss_noid = self._read_flag(RAC3PROGRESSFLAG.TYHRRANOSIS_DEFEAT_MOMMA_TYHRRANOID)
         self.boss_warship = self._read_flag(RAC3PROGRESSFLAG.DAXX_DEFEAT_WARSHIP)
-        self.boss_scorpio = self._read8(RAC3_LOCATION_DATA_TABLE[
-                                            RAC3LOCATION.NATION_MEET_COURTNEY].CHECK_ADDRESS[0].ADDRESS)
+        self.boss_scorpio = self._read8(RAC3STATUS.SCORPIO)
         self.boss_talos = (self.options.shortcuts.get(RAC3SHORTCUTS.HOLOSTAR_CLANK, False)
                            or self._read_flag(RAC3PROGRESSFLAG.HOLOSTAR_STUDIOS_CLANK_FINISH_CLANK_SECTION))
         self.boss_gears = self._read8(RAC3STATUS.COURTNEY)

@@ -62,13 +62,13 @@ Archipelago Launcherの「Options Creator」でも、画面上で設定を選ん
      オープニングムービーを最後まで見るか、スキップしてください。ゲームを始める前にクライアントを接続した場合は、
      プレイできる状態になるとアイテムが届きます。
    - 外見のカスタマイズを反映するには、ポーズメニューのオプションから、使っているセーブスロットを読み込み直してください。
-     スターシップ・フェニックス（Starship Phoenix）のアーマーショップに立ち寄っても反映されます。スキンメニューで外見を
-     上書きしてしまった場合は、フェニックスのシップショップ、アーマーショップの順に立ち寄ると再適用されます。
+     フェニックス号（Starship Phoenix）のアーマーショップに立ち寄っても反映されます。スキンメニューで外見を
+     上書きしてしまった場合は、フェニックス号のシップショップ、アーマーショップの順に立ち寄ると再適用されます。
    - 前回の続きから遊ぶ場合は、同じサーバーに再接続し、前回使ったセーブデータを読み込んでください。
 
 ## トラブルシューティング
 
 よくある問題については、[FAQ（英語）](https://github.com/Taoshix/Archipelago-RaC3/blob/staging/worlds/rac3/docs/frequently_asked_questions_Rac3_en.md)をご確認ください。
 
-さらにサポートが必要な場合は、[ArchipelagoのDiscord サーバー](https://discord.gg/archipelago)に参加し、
+さらにサポートが必要な場合は、[ArchipelagoのDiscord サーバー](https://discord.gg/archipelago)に参加し
 `Custom Games N-Z`カテゴリーの`#ratchet-and-clank-3`チャンネルで質問してください。

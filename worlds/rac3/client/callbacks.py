@@ -132,7 +132,7 @@ async def _handle_game_ready(ctx: "Context") -> None:
                 message = "Currently on Main Menu, please load a file..."
                 logger.info(message)
                 ctx.last_game_message = message
-            await sleep(5)
+            await sleep(2)
             return
 
         if ctx.main_menu:

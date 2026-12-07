@@ -54,10 +54,10 @@ from worlds.rac3.constants.instruction import (ORIGINAL_INSTRUCTIONS, PATCH_INST
 from worlds.rac3.constants.item_tags import RAC3ITEMTAG
 from worlds.rac3.constants.items import MEGA_WEAPON_UPGRADES, RAC3ITEM, UPGRADE_DICT
 from worlds.rac3.constants.locations.challenge_description import (
-    GAUNTLET_DESCRIPTION, GAUNTLET_DESCRIPTORS, NATION_CHALLENGE_SIZE,
-    NATION_CHALLENGE_TABLE, VR_TRAINING_DESCRIPTION, VR_TRAINING_NAME, VR_TRAINING_NAME_ADDRESS,
+    CHALLENGE_COMPLETE_LOC_KEY, CHALLENGE_COMPLETE_MSG, FINAL_BOSS_CHALLENGES, GAUNTLET_DESCRIPTION, GAUNTLET_DESCRIPTORS,
+    NATION_CHALLENGE_SIZE, NATION_CHALLENGE_TABLE, VR_TRAINING_DESCRIPTION, VR_TRAINING_NAME, VR_TRAINING_NAME_ADDRESS,
 )
-from worlds.rac3.constants.locations.general import RAC3LOCATION, RANGER_MISSION_CHAINS
+from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION, RANGER_MISSION_CHAINS
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.trophies import RAC3TROPHY
@@ -751,6 +751,7 @@ class Rac3Interface(GameInterface):
         self.vendor_string_pointers = {}
         self.challenge_string_pointers = {}
         self.galactic_map_text_pointer_list = 0
+        challenge_strings = {**challenge_strings, CHALLENGE_COMPLETE_LOC_KEY: CHALLENGE_COMPLETE_MSG}
         start = RAC3INSTRUCTION.CODECAVE_STRINGS
         data = bytearray()
         strings = {
@@ -2316,15 +2317,25 @@ class Rac3Interface(GameInterface):
 
     def overwrite_challenge_descriptions(self) -> bool:
         """Queue challenge reward texts and report whether any pointers need updating."""
-        if self.between_planets:
+        if self.between_planets or self.is_reloading or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE:
             return False
 
+        locations = list(get_challenge_locations(self.planet))
         replacements = {
             text_id: self.challenge_string_pointers[location.NAME]
-            for location in get_challenge_locations(self.planet)
+            for location in locations
             if location.NAME in self.challenge_string_pointers
             for text_id in location.DESCRIPTION_TEXT_IDS
         }
+        complete_pointer = self.challenge_string_pointers.get(CHALLENGE_COMPLETE_LOC_KEY)
+        if complete_pointer is not None:
+            replacements.update(dict.fromkeys(self.get_completed_challenge_description_ids(locations), complete_pointer))
+        # These IDs can only be reused after redirecting the corresponding challenge descriptor.
+        if self.planet == RAC3REGION.STARSHIP_PHOENIX and self.current_game not in VR_TRAINING_NAME_ADDRESS:
+            replacements.pop(VR_TRAINING_DESCRIPTION, None)
+        if self.planet == RAC3REGION.ANNIHILATION_NATION and self.current_game not in NATION_CHALLENGE_TABLE:
+            for text_id in GAUNTLET_DESCRIPTORS:
+                replacements.pop(text_id, None)
         if not replacements:
             return False
 
@@ -2359,6 +2370,27 @@ class Rac3Interface(GameInterface):
         for address, value in writes.items():
             self._write32(address, value, should_convert=False)
         return True
+
+    def get_completed_challenge_description_ids(self, locations: list[RAC3LOCATIONDATA]) -> set[int]:
+        """Find cleared challenges with all of their previewed rewards claimed."""
+        missions = [location for location in locations if location.NAME in MISSION_COUNTS]
+        counts = self._read8_batch([MISSION_COUNTS[mission.NAME] for mission in missions]) if missions else ()
+        completed = {
+            text_id for mission, count in zip(missions, counts) if count
+            for text_id in mission.DESCRIPTION_TEXT_IDS
+        }
+        completed.update(
+            text_id for location in locations
+            if location.NAME in FINAL_BOSS_CHALLENGES and self.location_flags_set(location)
+            for text_id in location.DESCRIPTION_TEXT_IDS
+        )
+        for location in locations:
+            if (location.NAME not in MISSION_COUNTS and location.NAME not in FINAL_BOSS_CHALLENGES
+                and location.NAME in self.challenge_string_pointers
+                and completed.intersection(location.DESCRIPTION_TEXT_IDS)
+                and location.NAME not in self.checked_locations and not self.location_flags_set(location)):
+                completed.difference_update(location.DESCRIPTION_TEXT_IDS)
+        return completed
 
     def challenge_description_descriptor(self, text_id: int) -> tuple[int, int, int] | None:
         """Return the name field and the expected title and description IDs."""

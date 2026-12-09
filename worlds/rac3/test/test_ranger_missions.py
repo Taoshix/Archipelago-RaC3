@@ -28,6 +28,19 @@ class TestRangerMissionRules(RAC3TestBase):
         "trophies": Trophies.option_all,
     }
 
+    def test_marcadia_facility_before_hit_n_run(self):
+        state = CollectionState(self.multiworld)
+        state.prog_items[self.player].clear()
+        for item in (RAC3ITEM.FLORANA, RAC3ITEM.STARSHIP_PHOENIX, RAC3ITEM.MARCADIA):
+            state.collect(self.world.create_item(item), prevent_sweep=True)
+
+        self.assertTrue(self.world.get_location(RAC3LOCATION.MARCADIA_REFRACTOR).can_reach(state))
+        meet_al = self.world.get_location(RAC3LOCATION.MARCADIA_MEET_AL)
+        self.assertFalse(meet_al.can_reach(state))
+        state.collect(self.world.create_item(RAC3ITEM.REFRACTOR), prevent_sweep=True)
+        self.assertTrue(meet_al.can_reach(state))
+        self.assertFalse(self.world.get_location(RAC3LOCATION.MARCADIA_RANGERS_5).can_reach(state))
+
     def test_finales_are_in_logic_with_their_own_requirements(self):
         state = CollectionState(self.multiworld)
         state.prog_items[self.player].clear()

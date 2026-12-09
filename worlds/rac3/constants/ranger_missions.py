@@ -72,7 +72,8 @@ class RangerMissionPatch:
 
 RANGER_MISSION_PATCHES: dict[str, RangerMissionPatch] = {
     RAC3REGION.MARCADIA: RangerMissionPatch(
-        RAC3INSTRUCTION.RANGER_MISSION_HOOKS, 0x02, 0x1F,
+        # 0x01 is the Defense Facility travel row. 0x02 through 0x06 are the Ranger missions.
+        RAC3INSTRUCTION.RANGER_MISSION_HOOKS, 0x01, 0x3F,
         {RAC3VERSION.US_ID: 0x0032F518, RAC3VERSION.EU_ID: 0x0032FDF8, RAC3VERSION.JP_ID: 0x00339940},
     ),
     RAC3REGION.BLACKWATER_CITY: RangerMissionPatch(

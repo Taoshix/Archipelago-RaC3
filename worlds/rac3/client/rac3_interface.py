@@ -1100,6 +1100,11 @@ class Rac3Interface(GameInterface):
             if self.planet == RAC3REGION.AQUATOS_BASE:
                 self._write8(planet_data.VISIT_ADDRESS, 1)
                 self._write_bits(RAC3PROGRESSFLAG.AQUATOS_SEWER_SHORTCUT_BUTTON)
+            elif (self.planet == RAC3REGION.HOLOSTAR_STUDIOS_CLANK and self.options.goal_boss_talos
+                  and not self.options.shortcuts.get(RAC3SHORTCUTS.HOLOSTAR_CLANK, False)
+                  and not self._read_flag(RAC3PROGRESSFLAG.HOLOSTAR_STUDIOS_CLANK_FINISH_CLANK_SECTION)):
+                # Force next holostar visit to be the Clank section if talos is a goal and they homewarped away
+                self._write8(planet_data.VISIT_ADDRESS, 0)
             self._write8(planet_data.PLANET_TO_LOAD, planet_id)
             self._write8(planet_data.PLANET_SPECIAL_OFFSET + RAC3STATUS.PLANET_LOAD, 1)
             self._write8(planet_data.PLANET_SPECIAL_OFFSET + RAC3STATUS.GAME_STATE, RAC3GAMESTATE.PLANET_CHANGE)

@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from struct import pack
 
 from worlds.rac3.constants.instruction import RAC3INSTRUCTION
-from worlds.rac3.constants.progress_flag import RAC3PROGRESSFLAG
 from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.version import RAC3VERSION
 
@@ -95,11 +94,9 @@ RANGER_MISSION_PATCHES: dict[str, RangerMissionPatch] = {
     RAC3REGION.TYHRRANOSIS: RangerMissionPatch(
         RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOKS, 0x07, 0x0F,
         {RAC3VERSION.US_ID: 0x0032BB50, RAC3VERSION.EU_ID: 0x0032BEF8, RAC3VERSION.JP_ID: 0x00335E30},
-        story_flag=RAC3PROGRESSFLAG.TYHRRANOSIS_RANGER_DROPSHIP_SPAWNS,
     ),
     RAC3REGION.METROPOLIS: RangerMissionPatch(
         RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOKS + RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOK_SIZE, 0x0E, 0x1F,
         {RAC3VERSION.US_ID: 0x00336788, RAC3VERSION.EU_ID: 0x00336C60, RAC3VERSION.JP_ID: 0x00340B70},
-        story_flag=RAC3PROGRESSFLAG.METROPOLIS_DEFEATED_KLUNK,
     ),
 }

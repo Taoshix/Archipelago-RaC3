@@ -1,5 +1,6 @@
 """Regression tests for open Ranger mission selection."""
 
+from struct import unpack_from
 from unittest import TestCase
 from unittest.mock import Mock
 
@@ -66,6 +67,17 @@ class TestRangerMissionRules(RAC3TestBase):
 
 
 class TestRangerMissionClient(TestCase):
+    def test_dropship_mission_hooks_allow_missions_without_story_flags(self):
+        for planet in (RAC3REGION.METROPOLIS, RAC3REGION.TYHRRANOSIS):
+            with self.subTest(planet=planet):
+                patch = RANGER_MISSION_PATCHES[planet]
+                availability = patch.availability_addresses[RAC3VERSION.US_ID]
+
+                code = patch.code_cave(availability, lambda address: address)
+
+                self.assertEqual(unpack_from("<2I", code, 40), (0x03E00008, 0x24020001))
+                self.assertEqual(len(code), 16 * 4)
+
     def test_setup_stages_all_hooks_before_visiting_a_ranger_planet(self):
         interface = Rac3Interface()
         interface.planet = RAC3REGION.STARSHIP_PHOENIX

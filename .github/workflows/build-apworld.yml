@@ -1,10 +1,6 @@
 name: Build and Release APWorld
 
 on:
-  push:
-    branches:
-      - main
-      - staging
   workflow_dispatch:
     inputs:
       prerelease:

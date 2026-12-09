@@ -1,6 +1,5 @@
 """Runtime patches for the Ranger mission availability check."""
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from struct import pack
 
@@ -14,39 +13,24 @@ RANGER_AVAILABILITY_BRANCH = 0x5443000F  # bnel v0,v1,availability + 0x4C
 RANGER_AVAILABILITY_DELAY_SLOT = 0x90A30053  # lbu v1,0x53(a1)
 
 
+RANGER_REPLAY_CALL_OFFSET = 0x44C
+RANGER_REPLAY_PREREQUISITE_OFFSET = 0xE8
+RANGER_REPLAY_DELAY_SLOT = 0x8E110068  # lw s1,0x68(s0) (mission pVars)
+RANGER_REPLAY_HOOK_OFFSET = 0x40
+
+
 @dataclass(frozen=True)
 class RangerMissionPatch:
     code_address: int
     first_descriptor: int
     descriptor_mask: int
     availability_addresses: dict[str, int]
-    story_flag: tuple[int, int] | None = None
 
     def availability_address(self, game_id: str) -> int | None:
         version = RAC3VERSION.US_ID if game_id == RAC3VERSION.US_GH_ID else game_id
         return self.availability_addresses.get(version)
 
-    def code_cave(self, availability_address: int, address_convert: Callable[[int], int]) -> bytes:
-        allow_branch = 0x03E00008  # jr ra
-        allow_delay_slot = 0x24020001  # li v0,1
-        story_check = b""
-        if self.story_flag is not None:
-            flag, bit = self.story_flag
-            address = address_convert(flag)
-            high = (address + 0x8000) >> 16
-            low = address & 0xFFFF
-            allow_branch = 0x08000000 | ((self.code_address + RAC3INSTRUCTION.RANGER_MISSION_HOOK_SIZE) >> 2)
-            allow_delay_slot = 0x3C040000 | high  # lui a0,flag_hi
-            story_check = pack(
-                "<6I",
-                0x90860000 | low,        # lbu a2,flag_lo(a0)
-                0x30C60000 | (1 << bit), # andi a2,a2,flag_bit
-                0x10C0FFF9,             # beq a2,zero,vanilla_with_descriptor
-                0x00000000,             # nop
-                0x03E00008,             # jr ra
-                0x24020001,             # li v0,1
-            )
-
+    def code_cave(self, availability_address: int) -> bytes:
         # The hook's delay slot loads the selected descriptor from the mission Moby's pVars.
         return pack(
             "<16I",
@@ -60,13 +44,30 @@ class RangerMissionPatch:
             0x30C60001,                                         # andi a2,a2,1
             0x10C00003,                                         # beq a2,zero,vanilla_with_descriptor
             0x00000000,                                         # nop
-            allow_branch,
-            allow_delay_slot,
+            0x03E00008,                                         # jr ra
+            0x24020001,                                         # li v0,1
             0x08000000 | ((availability_address + 0x4C) >> 2),   # vanilla_with_descriptor
             0x00000000,                                         # nop
             0x08000000 | ((availability_address + 0x14) >> 2),   # vanilla_without_descriptor
             0x00000000,                                         # nop
-        ) + story_check
+        ) + pack(
+            # Return zero from the first replay prerequisite to take the menu's selectable path.
+            # For other descriptors, tail-call the original prerequisite with a0 and ra intact.
+            "<13I",
+            0x92280053,                                         # lbu t0,0x53(s1) (descriptor)
+            0x25080000 | ((-self.first_descriptor) & 0xFFFF),    # addiu t0,t0,-first_descriptor
+            0x2D090000 | self.descriptor_mask.bit_length(),      # sltiu t1,t0,descriptor_count
+            0x11200005,                                         # beq t1,zero,vanilla
+            0x24090000 | self.descriptor_mask,                   # li t1,descriptor_mask
+            0x01094806,                                         # srlv t1,t1,t0
+            0x31290001,                                         # andi t1,t1,1
+            0x15200003,                                         # bne t1,zero,return_selectable
+            0x00000000,                                         # nop
+            0x08000000 | ((availability_address + RANGER_REPLAY_PREREQUISITE_OFFSET) >> 2),
+            0x00000000,                                         # nop
+            0x03E00008,                                         # jr ra
+            0x0000102D,                                         # move v0,zero
+        )
 
 
 RANGER_MISSION_PATCHES: dict[str, RangerMissionPatch] = {
@@ -92,11 +93,11 @@ RANGER_MISSION_PATCHES: dict[str, RangerMissionPatch] = {
         {RAC3VERSION.US_ID: 0x0032A550, RAC3VERSION.EU_ID: 0x0032AAE8, RAC3VERSION.JP_ID: 0x003349D0},
     ),
     RAC3REGION.TYHRRANOSIS: RangerMissionPatch(
-        RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOKS, 0x07, 0x0F,
+        RAC3INSTRUCTION.RANGER_MISSION_HOOKS + 5 * RAC3INSTRUCTION.RANGER_MISSION_HOOK_SIZE, 0x07, 0x0F,
         {RAC3VERSION.US_ID: 0x0032BB50, RAC3VERSION.EU_ID: 0x0032BEF8, RAC3VERSION.JP_ID: 0x00335E30},
     ),
     RAC3REGION.METROPOLIS: RangerMissionPatch(
-        RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOKS + RAC3INSTRUCTION.RANGER_STORY_MISSION_HOOK_SIZE, 0x0E, 0x1F,
+        RAC3INSTRUCTION.RANGER_MISSION_HOOKS + 6 * RAC3INSTRUCTION.RANGER_MISSION_HOOK_SIZE, 0x0E, 0x1F,
         {RAC3VERSION.US_ID: 0x00336788, RAC3VERSION.EU_ID: 0x00336C60, RAC3VERSION.JP_ID: 0x00340B70},
     ),
 }

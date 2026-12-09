@@ -80,6 +80,7 @@ from worlds.rac3.constants.player_type import ONE_HP_CHALLENGE_CHARACTERS, PLAYE
 from worlds.rac3.constants.progress_flag import HALO_JUMP_TO_REGION, RAC3PROGRESSFLAG
 from worlds.rac3.constants.ranger_missions import (
     RANGER_AVAILABILITY_BRANCH, RANGER_AVAILABILITY_BRANCH_OFFSET, RANGER_AVAILABILITY_DELAY_SLOT, RANGER_MISSION_PATCHES,
+    RANGER_REPLAY_CALL_OFFSET, RANGER_REPLAY_DELAY_SLOT, RANGER_REPLAY_HOOK_OFFSET, RANGER_REPLAY_PREREQUISITE_OFFSET,
 )
 from worlds.rac3.constants.region import (INVALID_PLANETS, PLANET_GADGETDEF_OFFSET, PLANET_LOAD_OFFSET,
                                           PLANET_NAME_FROM_ID,
@@ -792,7 +793,7 @@ class Rac3Interface(GameInterface):
         for patch in RANGER_MISSION_PATCHES.values():
             availability = patch.availability_address(self.current_game)
             if availability is not None:
-                code = patch.code_cave(availability, self.address_convert)
+                code = patch.code_cave(availability)
                 self._write_bytes(patch.code_address, code, should_convert=False)
 
     def speedup_setup(self):
@@ -3287,7 +3288,7 @@ class Rac3Interface(GameInterface):
             self._write32(address, patched, should_convert=False)
 
     def ranger_mission_cycler(self) -> bool:
-        """Allow unfinished Ranger missions without their previous mission clears."""
+        """Show named Ranger missions and allow selecting them on first play and replay."""
         patch = RANGER_MISSION_PATCHES.get(self.planet)
         if (patch is None or self.between_planets or self.is_reloading
             or self.game_state_value in (RAC3GAMESTATE.PAUSED, RAC3GAMESTATE.PLANET_CHANGE)):
@@ -3297,15 +3298,27 @@ class Rac3Interface(GameInterface):
             return False
 
         address = availability + RANGER_AVAILABILITY_BRANCH_OFFSET
-        branch, delay = self._read32_batch([address, address + 4], should_convert=False)
-        if branch != RANGER_AVAILABILITY_BRANCH or delay != RANGER_AVAILABILITY_DELAY_SLOT:
+        replay = availability + RANGER_REPLAY_CALL_OFFSET
+        branch, delay, call, replay_delay = self._read32_batch(
+            [address, address + 4, replay, replay + 4], should_convert=False,
+        )
+        show_hook = 0x08000000 | (patch.code_address >> 2)
+        replay_hook = 0x0C000000 | ((patch.code_address + RANGER_REPLAY_HOOK_OFFSET) >> 2)
+        original_call = 0x0C000000 | ((availability + RANGER_REPLAY_PREREQUISITE_OFFSET) >> 2)
+        if (delay != RANGER_AVAILABILITY_DELAY_SLOT or replay_delay != RANGER_REPLAY_DELAY_SLOT
+            or branch not in (RANGER_AVAILABILITY_BRANCH, show_hook) or call not in (original_call, replay_hook)):
+            return False
+        if branch == show_hook and call == replay_hook:
             return False
 
-        code = patch.code_cave(availability, self.address_convert)
+        code = patch.code_cave(availability)
         if self._read_bytes(patch.code_address, len(code), should_convert=False) != code:
             self._write_bytes(patch.code_address, code, should_convert=False)
         else:
-            self._write32(address, 0x08000000 | (patch.code_address >> 2), should_convert=False)
+            if branch != show_hook:
+                self._write32(address, show_hook, should_convert=False)
+            if call != replay_hook:
+                self._write32(replay, replay_hook, should_convert=False)
         return True
 
     def patch_cycler(self):

@@ -15,7 +15,7 @@
 ## APWorldのインストール
 
 1. [GitHubのリリースページ](https://github.com/Taoshix/Archipelago-RaC3/releases)から`rac3.apworld`をダウンロードします。
-2. `rac3.apworld`をダブルクリックして、お使いの Archipelago にインストールします。
+2. `rac3.apworld`をダブルクリックして、お使いのArchipelagoにインストールします。
 3. Archipelago Launcherを再起動します。
 
 ## PCSX2の設定
@@ -70,5 +70,5 @@ Archipelago Launcherの「Options Creator」でも、画面上で設定を選ん
 
 よくある問題については、[FAQ（英語）](https://github.com/Taoshix/Archipelago-RaC3/blob/staging/worlds/rac3/docs/frequently_asked_questions_Rac3_en.md)をご確認ください。
 
-さらにサポートが必要な場合は、[ArchipelagoのDiscord サーバー](https://discord.gg/archipelago)に参加し
+さらにサポートが必要な場合は、[ArchipelagoのDiscordサーバー](https://discord.gg/archipelago)に参加し
 `Custom Games N-Z`カテゴリーの`#ratchet-and-clank-3`チャンネルで質問してください。

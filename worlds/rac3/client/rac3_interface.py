@@ -1438,8 +1438,26 @@ class Rac3Interface(GameInterface):
     ###################
 
     def is_location_checked(self, ap_code: int) -> bool:
-        """Reads location data to find what memory check should be done, returns the collection state of the location"""
+        """Return the collection state of a single location."""
         location = LOCATION_FROM_AP_CODE[ap_code]
+        return self.record_location_check(location, self.location_check_override(location))
+
+    def get_checked_location_codes(self, ap_codes: Iterable[int]) -> list[int]:
+        """Check candidate locations with one batch of their byte and bit flags."""
+        checks = {}
+        for ap_code in ap_codes:
+            location = LOCATION_FROM_AP_CODE[ap_code]
+            checks[ap_code] = (location, self.location_check_override(location))
+        byte_values = self.read_location_bytes(
+            RAC3_LOCATION_DATA_TABLE[location] for location, checked in checks.values() if checked is None
+        )
+        return [
+            ap_code for ap_code, (location, checked) in checks.items()
+            if self.record_location_check(location, checked, byte_values)
+        ]
+
+    def location_check_override(self, location: str) -> bool | None:
+        """Return a known or special-case result, or None when the location needs its memory flags."""
         if location in self.checked_locations:
             return True
         loc_data: RAC3LOCATIONDATA = RAC3_LOCATION_DATA_TABLE[location]
@@ -1459,49 +1477,64 @@ class Rac3Interface(GameInterface):
                 return False
         # TODO: Implement a distance based checktype
         current_pos = self.player_pos
-        pos_loc: bool = False
-        pos_check: bool = False
         if location == RAC3LOCATION.OBANI_GEMINI_SKIDD and self.planet == RAC3REGION.OBANI_GEMINI:
-            pos_loc = True
             skidd_pos = RAC3POSITIONDATA(201.2, 364.0, 296.8)
-            pos_check = (
+            return (
                 abs(current_pos.X - skidd_pos.X) < 8.0
                 and abs(current_pos.Y - skidd_pos.Y) < 8.0
                 and abs(current_pos.Z - skidd_pos.Z) < 5.0
             )
         if location == RAC3LOCATION.PHOENIX_MEET_SASHA and self.planet == RAC3REGION.STARSHIP_PHOENIX:
-            pos_loc = True
             sasha_pos = RAC3POSITIONDATA(157.0, 362.0, 118.0)
-            pos_check = (
+            return (
                 abs(current_pos.X - sasha_pos.X) < 8.0
                 and abs(current_pos.Y - sasha_pos.Y) < 8.0
                 and abs(current_pos.Z - sasha_pos.Z) < 5.0
             )
-        if pos_loc:
-            if pos_check:
-                logger.debug(f"{location} checked, {len(self.checked_locations) / self.pre_end}% completion")
-                self.checked_locations.add(location)
-                return True
-            return False
-        check_all = self.location_flags_set(loc_data)
-        if check_all:
+        return None
+
+    def record_location_check(self, location: str, checked: bool | None,
+                               byte_values: dict[int, int] | None = None) -> bool:
+        if checked is None:
+            checked = self.location_flags_set(RAC3_LOCATION_DATA_TABLE[location], byte_values)
+        if checked and location not in self.checked_locations:
             logger.debug(f"{location} checked, {len(self.checked_locations) / self.pre_end}% completion")
             self.checked_locations.add(location)
-        return check_all
+        return checked
 
-    def location_flags_set(self, loc_data: RAC3LOCATIONDATA) -> bool:
+    def read_location_bytes(self, locations: Iterable[RAC3LOCATIONDATA]) -> dict[int, int]:
+        """Read each distinct location byte, with queued writes taking precedence."""
+        addresses = {
+            check.ADDRESS for location in locations for check in location.CHECK_ADDRESS
+            if (check.TYPE & CHECKTYPE.SIZE) in (CHECKTYPE.BIT, CHECKTYPE.BYTE)
+        }
+        translated = {address: self.address_convert(address) for address in addresses}
+        values = {}
+        to_read = []
+        for address in set(translated.values()):
+            pending = self.write_batcher.get((address, self.DataType.INT8))
+            if pending is None:
+                to_read.append(address)
+            else:
+                values[address] = pending
+        if to_read:
+            values.update(zip(to_read, self._read8_batch(to_read, should_convert=False)))
+        return {address: values[actual_address] for address, actual_address in translated.items()}
+
+    def location_flags_set(self, loc_data: RAC3LOCATIONDATA, byte_values: dict[int, int] | None = None) -> bool:
         """Returns whether the game memory shows this location as collected"""
         check_all: bool = True
         for check in loc_data.CHECK_ADDRESS:
             value_to_check = 0
-            match check.TYPE & CHECKTYPE.SIZE:
+            size = check.TYPE & CHECKTYPE.SIZE
+            match size:
                 case CHECKTYPE.SKIP:
                     continue
-                case CHECKTYPE.BIT:
-                    check_all &= check.VALUE in self._read_bits(check.ADDRESS)
-                    continue
-                case CHECKTYPE.BYTE:
-                    value_to_check = self._read8(check.ADDRESS)
+                case CHECKTYPE.BIT | CHECKTYPE.BYTE:
+                    value_to_check = self._read8(check.ADDRESS) if byte_values is None else byte_values[check.ADDRESS]
+                    if size == CHECKTYPE.BIT:
+                        check_all &= 0 <= check.VALUE < 8 and bool(value_to_check & (1 << check.VALUE))
+                        continue
                 case CHECKTYPE.SHORT:
                     value_to_check = self._read16(check.ADDRESS)
                 case CHECKTYPE.INT:
@@ -1513,10 +1546,15 @@ class Rac3Interface(GameInterface):
         """Titanium Bolts towards the goal: received items, or collected pickups if they aren't randomized"""
         if self.options.titanium_bolts:
             return self.UnlockItem[RAC3ITEM.TITANIUM_BOLT]
-        for name, loc_data in RAC3_LOCATION_DATA_TABLE.items():
-            if (RAC3TAG.T_BOLT in loc_data.TAGS and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
-                and name not in self.collected_tbolt_locations and self.location_flags_set(loc_data)):
-                self.collected_tbolt_locations.add(name)
+        locations = [
+            loc_data for name, loc_data in RAC3_LOCATION_DATA_TABLE.items()
+            if RAC3TAG.T_BOLT in loc_data.TAGS and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
+            and name not in self.collected_tbolt_locations
+        ]
+        byte_values = self.read_location_bytes(locations)
+        for location in locations:
+            if self.location_flags_set(location, byte_values):
+                self.collected_tbolt_locations.add(location.NAME)
         return len(self.collected_tbolt_locations)
 
     #############

@@ -366,13 +366,10 @@ async def handle_checked_locations(ctx: "Context") -> None:
     if ctx.slot_data is None or ctx.slot is None:
         return
 
-    # logger.info(f"{ctx.server_locations}")
-    new_checks = []
-    for ap_code in ctx.server_locations:
-        if ap_code in ctx.checked_locations | ctx.locations_checked:
-            continue
-        if ctx.game_interface.is_location_checked(ap_code):
-            new_checks.append(ap_code)
+    checked = ctx.checked_locations | ctx.locations_checked
+    new_checks = ctx.game_interface.get_checked_location_codes(
+        ap_code for ap_code in ctx.server_locations if ap_code not in checked
+    )
 
     if new_checks:
         real_checks = list(await ctx.check_locations(new_checks))

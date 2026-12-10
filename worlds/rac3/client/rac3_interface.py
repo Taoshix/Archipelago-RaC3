@@ -275,6 +275,7 @@ class Rac3Interface(GameInterface):
     opened_the_hacker_doors: bool = False
     opened_the_tyhrranoid_doors: bool = False
     opened_the_refractor_doors: bool = False
+    opened_live_refractor_door: bool = False
     turned_the_bolt_cranks: bool = False
     weapon_levels: dict[str, int] = {}
     delayed_weapon_levelups: list[str] = []
@@ -3505,8 +3506,7 @@ class Rac3Interface(GameInterface):
         self.hacker_cycler()
         self.puzzle_cycler(RAC3ITEM.TYHRRA_GUISE, RAC3SPEEDUPS.TYHRRAGUISE, "opened_the_tyhrranoid_doors",
                            PLANETS_WITH_TYHRRANOID_PUZZLES, TYHRRANOID_PUZZLE_TO_REGION)
-        self.puzzle_cycler(RAC3ITEM.REFRACTOR, RAC3SPEEDUPS.REFRACTOR, "opened_the_refractor_doors",
-                           PLANETS_WITH_REFRACTOR_PUZZLES, REFRACTOR_PUZZLE_TO_REGION)
+        self.refractor_cycler()
         wrench = RAC3ITEM.PROGRESSIVE_WRENCH if self.options.progressive_wrench else None
         self.puzzle_cycler(wrench, RAC3SPEEDUPS.BOLT_CRANK, "turned_the_bolt_cranks",
                            PLANETS_WITH_BOLT_CRANK_PUZZLES, BOLT_CRANK_TO_REGION)
@@ -3566,7 +3566,36 @@ class Rac3Interface(GameInterface):
                 self._write16(door_addr + 0xBE, 5)
             self.opened_the_hacker_doors = True
 
-    # TODO: Add moby scanning for Phoenix Rescue and Command Center Refractor doors since they dont have a progress flag
+    def refractor_cycler(self) -> None:
+        """Complete Refractor puzzles, including doors controlled by live laser receivers."""
+        self.puzzle_cycler(RAC3ITEM.REFRACTOR, RAC3SPEEDUPS.REFRACTOR, "opened_the_refractor_doors",
+                           PLANETS_WITH_REFRACTOR_PUZZLES, REFRACTOR_PUZZLE_TO_REGION)
+
+        if (self.new_planet or self.between_planets or self.is_reloading
+            or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
+            self.opened_live_refractor_door = False
+            return
+        if (self.opened_live_refractor_door or not self.options.speedups.get(RAC3SPEEDUPS.REFRACTOR, False)
+            or not self.UnlockItem[RAC3ITEM.REFRACTOR]):
+            return
+
+        if self.planet == RAC3REGION.MARCADIA and self.UnlockItem[RAC3ITEM.GRAV_BOOTS]:
+            receiver_uids = [0x95]
+        elif self.planet == RAC3REGION.PHOENIX_ASSAULT:
+            receiver_uids = [0x20]
+        elif self.planet == RAC3REGION.COMMAND_CENTER:
+            receiver_uids = [0x38, 0x3B]
+        else:
+            return
+
+        receiver_addresses = [self.find_moby_by_id_iteration(uid) for uid in receiver_uids]
+        if not all(receiver_addresses):
+            return
+        # The door checks the activation bit on every linked laser receiver.
+        for receiver_addr in receiver_addresses:
+            self._write_bits((receiver_addr + 0xBE, 2), should_convert=False)
+        self.opened_live_refractor_door = True
+
     def puzzle_cycler(self, item: str | None, option: str, check: str, planets: list[str], table: dict[tuple[int, int],
     str], already: bool | None = False):
         """

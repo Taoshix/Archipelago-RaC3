@@ -7,7 +7,8 @@
 - 最新版の[Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases)
 - 最新版の[ラチェット＆クランク3のAPWorld](https://github.com/Taoshix/Archipelago-RaC3/releases)
 - [PCSX2](https://pcsx2.net/downloads/)。接続に使うPINE機能に対応したv1.7以降が必要です。最新版の安定版をおすすめします。
-- 『ラチェット＆クランク3』の ISO イメージ。日本版（`SCPS-15084`）、北米版（`SCUS-97353`）、欧州・オーストラリア版（`SCES-52456`）に対応しています。
+- 『ラチェット＆クランク3』のISOイメージ。日本版（`SCPS-15084`）、北米版（`SCUS-97353`）、欧州・オーストラリア版（`SCES-52456`）に対応しています。
+  **他のMODのパッチを適用していないISOイメージを使用してください。** ただし、オンライン対戦用のDNAS-Patchは適用していても問題ありません。
   **日本語で遊ぶ方には、日本版（`SCPS-15084`）をおすすめします。**
   日本版でも、Archipelagoのアイテム名や、アイテムを送受信したときに表示されるゲーム内通知は英語です。
   その他のバージョンの対応状況は、このページの下にあるFAQをご確認ください。

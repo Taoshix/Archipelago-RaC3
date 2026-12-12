@@ -3375,19 +3375,19 @@ class Rac3Interface(GameInterface):
         if not planet_patches:
             return
 
-        if self.planet in (RAC3REGION.FLORANA, RAC3REGION.ANNIHILATION_NATION):
+        if self.planet in [RAC3REGION.FLORANA, RAC3REGION.ANNIHILATION_NATION]:
             # Apply the no-damage skill point and arena health patches during the Ratchet 1 HP challenge.
             character = self.player_type
             if character == RAC3PLAYERTYPE.TYHRRANOID:
                 character = RAC3PLAYERTYPE.RATCHET
 
-            # Apply patches if one HP challenge is enabled for Ratchet.
-            if self.options.one_hp_challenge.get(character, False) and character == RAC3PLAYERTYPE.RATCHET:
-                for instruction in planet_patches:
+            one_hp = self.options.one_hp_challenge.get(character, False)
+            for instruction in planet_patches:
+                if instruction in [RAC3INSTRUCTION.NATION_TYHRRA_GUISE_NTSC, RAC3INSTRUCTION.NATION_TYHRRA_GUISE_PAL, RAC3INSTRUCTION.NATION_TYHRRA_GUISE_JP]:
                     self.safe_patch_instruction(instruction)
-            # Restore original instructions if one HP challenge is not enabled for Ratchet.
-            elif not self.options.one_hp_challenge.get(character, False):
-                for instruction in planet_patches:
+                elif one_hp and character == RAC3PLAYERTYPE.RATCHET:
+                    self.safe_patch_instruction(instruction)
+                elif not one_hp:
                     self.safe_patch_instruction(instruction, restore=True)
             return
 

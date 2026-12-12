@@ -528,8 +528,8 @@ def should_skip_location(data: RAC3LOCATIONDATA, options: type[RaC3Options]) -> 
                     return SkipLocation.EVENT  # Skip Shield Charger level locations in One HP Challenge
             case RAC3TAG.VIDCOMIC:
                 if options.vidcomics.value == 0:
-                    if RAC3TAG.SKILLPOINT in data.TAGS:
-                        return SkipLocation.EVENT  # Vanilla Skill Points still count toward the goal.
+                    if RAC3TAG.SKILLPOINT in data.TAGS or RAC3TAG.T_BOLT in data.TAGS:
+                        return SkipLocation.EVENT  # Vanilla pickups still count toward goals and trophies.
                     return SkipLocation.SKIP
             case RAC3TAG.VIDCOMIC_HEALTH_UPGRADE:
                 if options.vidcomic_health_upgrades.value == 0:

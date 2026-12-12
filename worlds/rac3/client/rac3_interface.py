@@ -3134,7 +3134,11 @@ class Rac3Interface(GameInterface):
                 if not self.UnlockItem[weapon_name]:
                     continue
                 current_id = self._read8(weapon_data.LEVEL_ADDRESS)
-                current_level = RAC3_ITEM_DATA_TABLE[ITEM_NAME_FROM_ID[current_id]].LEVEL
+                current_name = ITEM_NAME_FROM_ID.get(current_id)
+                if current_name is None or current_id not in UPGRADE_DICT[weapon_name]:
+                    logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. Skipping.")
+                    continue
+                current_level = RAC3_ITEM_DATA_TABLE[current_name].LEVEL
                 prev_saved = self.weapon_levels.get(weapon_name, 1)
                 if weapon_name in MEGA_WEAPON_UPGRADES:
                     cap = self.get_weapon_level_cap(weapon_name, False)

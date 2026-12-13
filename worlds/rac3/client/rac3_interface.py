@@ -57,7 +57,7 @@ from worlds.rac3.constants.locations.challenge_description import (
     CHALLENGE_COMPLETE_LOC_KEY, CHALLENGE_COMPLETE_MSG, FINAL_BOSS_CHALLENGES, GAUNTLET_DESCRIPTION, GAUNTLET_DESCRIPTORS,
     NATION_CHALLENGE_SIZE, NATION_CHALLENGE_TABLE, VR_TRAINING_DESCRIPTION, VR_TRAINING_NAME, VR_TRAINING_NAME_ADDRESS,
 )
-from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION, RANGER_MISSION_CHAINS
+from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.trophies import RAC3TROPHY
@@ -673,19 +673,6 @@ class Rac3Interface(GameInterface):
         """Record collected locations and restore the flags that can safely be set in game."""
         checks: dict[int, set[int]] = {}
 
-        # Prevent softlocks by only collecting ranger mission flags in order
-        # Stop at the first gap
-        ranger_flags: set[tuple[int, int]] = set()
-        for missions in RANGER_MISSION_CHAINS:
-            restore_mission = True
-            for mission in missions:
-                restore_mission = restore_mission and mission in locations
-                for check in RAC3_LOCATION_DATA_TABLE[mission].CHECK_ADDRESS:
-                    if check.TYPE & CHECKTYPE.SIZE == CHECKTYPE.BIT:
-                        ranger_flags.add((check.ADDRESS, check.VALUE))
-                        if restore_mission:
-                            checks.setdefault(check.ADDRESS, set()).add(check.VALUE)
-
         output: set[str] = set()
         for location in locations:
             self.checked_locations.add(location)
@@ -696,8 +683,7 @@ class Rac3Interface(GameInterface):
             if location == RAC3LOCATION.AQUATOS_BASE:
                 self._write_bits(RAC3PROGRESSFLAG.AQUATOS_SEWER_SHORTCUT_BUTTON)
             for check in loc_data.CHECK_ADDRESS:
-                if (check.TYPE & CHECKTYPE.SIZE == CHECKTYPE.BIT
-                        and (check.ADDRESS, check.VALUE) not in ranger_flags):
+                if check.TYPE & CHECKTYPE.SIZE == CHECKTYPE.BIT:
                     checks.setdefault(check.ADDRESS, set()).add(check.VALUE)
         for bits in checks.items():
             self._write_bits(bits)

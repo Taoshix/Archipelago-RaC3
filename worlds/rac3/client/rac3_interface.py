@@ -250,6 +250,7 @@ class Rac3Interface(GameInterface):
     collected_tbolt_locations: set[str] = set()
     clank_disabled: bool = False
     clank_disabled_trap: bool = False
+    active_weapon_trap_statuses: set[int] = set()
     visited_planets: set[str] = set()
     weapon_vendor_items: list[str] = []
     armor_vendor_items: list[str] = []
@@ -2827,8 +2828,11 @@ class Rac3Interface(GameInterface):
                 self._write32(wrench_equip, RAC3WRENCH.PATCHED_EQUIP_VALUE)
             if swing_instruction == RAC3WRENCH.ORIGINAL_SWING_VALUE:
                 self._write32(wrench_swing, RAC3WRENCH.PATCHED_SWING_VALUE)
-            if self._read8(RAC3STATUS.HELD_ITEM) == RAC3_ITEM_DATA_TABLE[RAC3ITEM.WRENCH].ID:
-                self._write8(RAC3STATUS.PENDING_ITEM, 1)
+            wrench_id = RAC3_ITEM_DATA_TABLE[RAC3ITEM.WRENCH].ID
+            if self._read8(RAC3STATUS.HELD_ITEM) == wrench_id:
+                # 0xCC leaves the weapon request pending. Keep the fallback unless another item is queued.
+                if self._read8(RAC3STATUS.PENDING_ITEM) in (0, wrench_id):
+                    self._write8(RAC3STATUS.PENDING_ITEM, 1)
         else:
             if equip_instruction == RAC3WRENCH.PATCHED_EQUIP_VALUE:
                 self._write32(wrench_equip, RAC3WRENCH.ORIGINAL_EQUIP_VALUE)
@@ -2897,6 +2901,7 @@ class Rac3Interface(GameInterface):
     def timer_cycler(self):
         """Cycle through the timer dictionary, check their duration, and handle their effects"""
         timers = list(self.timers.items())
+        weapon_trap_statuses = set()
         for name, _time in timers:
             is_jackpot = name.startswith(RAC3ITEM.JACKPOT)
             _name = RAC3ITEM.JACKPOT if is_jackpot else name
@@ -2909,9 +2914,16 @@ class Rac3Interface(GameInterface):
                         case RAC3STATUS.NO_CLANK:
                             self.clank_disabled_trap = True
                             continue
-                        case RAC3STATUS.DISARM:
-                            if self.vehicle != 0:
-                                continue
+                        case RAC3STATUS.WRENCH_ONLY | RAC3STATUS.DISARM:
+                            if self.options.progressive_wrench and not self.UnlockItem[RAC3ITEM.PROGRESSIVE_WRENCH]:
+                                status = RAC3STATUS.DISARM
+                            if status == RAC3STATUS.DISARM:
+                                # Don't take ownership of a weapon restriction set by the game.
+                                if self.vehicle or (status not in self.active_weapon_trap_statuses and
+                                                    self._read8(status)):
+                                    continue
+                            weapon_trap_statuses.add(status)
+                            continue
                         case _:
                             pass
                     self._write8(status, status_on_off.get(status, [1])[0])
@@ -2931,6 +2943,8 @@ class Rac3Interface(GameInterface):
                         f"{name}{RAC3TEXTFORMATSTRING.WHITE} effect has worn off.",
                         RAC3BOXTHEME.WARNING)
                 match _name:
+                    case RAC3ITEM.WRENCH_ONLY_TRAP | RAC3ITEM.DISARM_TRAP:
+                        continue
                     # Todo: Check for arena mission on LOCK_TRAP
                     case RAC3ITEM.NO_CLANK_TRAP:
                         self.clank_disabled_trap = False
@@ -2954,11 +2968,13 @@ class Rac3Interface(GameInterface):
                     flags = self._read32(self.vehicle + 0x34)
                     self._write32(self.vehicle + 0x34, flags & ~0x01)
 
-        # Remove trap effects for traps not in the timer dictionary to prevent any stuck effects
-        # Prevent not having lock trap from unlocking weapon during arena weapon specific challenges every cycle
-        # for trap_name, status_address in trap_to_status.items():
-        #     if trap_name not in self.trap_timers and trap_name != RAC3ITEM.LOCK_TRAP:
-        #         self._write8(status_address, 0)
+        # Receiving the first wrench mid-trap changes the active effect without restarting its timer.
+        for status in self.active_weapon_trap_statuses - weapon_trap_statuses:
+            if self._read8(status) == status_on_off[status][0]:
+                self._write8(status, status_on_off[status][1])
+        for status in weapon_trap_statuses:
+            self._write8(status, status_on_off[status][0])
+        self.active_weapon_trap_statuses = weapon_trap_statuses
 
     def get_weapon_level_cap(self, weapon_name: str, progressive: bool) -> int:
         """Get the highest level allowed by the received weapon and Mega upgrade items."""

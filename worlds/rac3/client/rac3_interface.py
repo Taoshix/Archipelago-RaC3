@@ -1614,27 +1614,28 @@ class Rac3Interface(GameInterface):
         if not self.can_be_killed():
             logger.debug("player unable to be killed")
             return False
+        if self.vehicle:
+            # Leave DeathLink queued until the vehicle's health data is ready.
+            pvars = self._read32(self.vehicle + 0x68)
+            if not pvars:
+                return False
+            health_addr = self._read32(pvars)
+            if not health_addr:
+                return False
+            self._write_float(health_addr, 0.0)
+            if self._read16(self.vehicle + 0xAA) == 0x1AD5: # Turret
+                # Turret checks for zero health only when hit. Enter its destruction state.
+                self._write32(pvars + 0x90, 1)
+                self._write32(pvars + 0x98, 1)  # One tick until player death
+                self._write8(self.vehicle + 0x20, 5)
+            else:
+                self._write8(self.vehicle + 0xBC, 0x09)  # Blow up the vehicle
         new_health = (self._read8(RAC3STATUS.NANOPAK_HEALTH)
                       if self.options.deathlink_behavior == 1 and self.player_type == RAC3PLAYERTYPE.RATCHET
                       else 0)
         self._write8(RAC3STATUS.HEALTH, new_health)
         self._write8(RAC3STATUS.NANOPAK_HEALTH, 0)
-        # death = choice(list(DEATH_FROM_ACTION.keys()))
-        if self.vehicle:
-            health_addr = self._read32(self._read32(self.vehicle + 0x68))
-            self._write32(health_addr, 0)  # health is a float, but we can write 0 as int32
-            if self.planet == RAC3REGION.MARCADIA:
-                # special case for the marcadia turret mission that cant blow up
-                # this will force mission failure and increase death count by 1
-                vehicle_reload_addr = self.vehicle + 0xCB
-                self._write8(vehicle_reload_addr, 0xD0)  # 0xD0: force reload from vehicle death
-            else:
-                vehicle_blow_up_addr = self.vehicle + 0xBC
-                self._write8(vehicle_blow_up_addr, 0x9)  # 0x9: blow up vehicle immediately 0xA: force respawn
-            # self._write8(RAC3STATUS.ACTION, death)
-            logger.debug("player in vehicle, killing vehicle too")
-            # logger.debug(f'player died of {DEATH_FROM_ACTION[death]}')
-        else:
+        if not self.vehicle:
             match self.player_type:
                 case RAC3PLAYERTYPE.RATCHET:
                     if self.action not in DEATH_FROM_ACTION.keys() and self.vehicle == 0:
@@ -3138,8 +3139,10 @@ class Rac3Interface(GameInterface):
                 current_id = self._read8(weapon_data.LEVEL_ADDRESS)
                 current_name = ITEM_NAME_FROM_ID.get(current_id)
                 if current_name is None or current_id not in UPGRADE_DICT[weapon_name]:
-                    logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. Skipping.")
-                    continue
+                    logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. Restoring.")
+                    current_id = UPGRADE_DICT.get(weapon_name, [0])[0]
+                    if current_id:
+                        self._write8(weapon_data.LEVEL_ADDRESS, current_id)
                 current_level = RAC3_ITEM_DATA_TABLE[current_name].LEVEL
                 prev_saved = self.weapon_levels.get(weapon_name, 1)
                 if weapon_name in MEGA_WEAPON_UPGRADES:

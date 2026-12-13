@@ -2,6 +2,7 @@
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass
+from math import isclose
 from random import choice, randint
 from typing import Any
 
@@ -1278,8 +1279,7 @@ class Rac3Interface(GameInterface):
                 if self.player_type == RAC3PLAYERTYPE.GIANT:
                     self._write32(RAC3STATUS.GIANT_CLANK_HEALTH, 1)
                 if self.vehicle:
-                    health_addr = self._read32(self._read32(self.vehicle + 0x68))
-                    self._write_float(health_addr, 1)
+                    self.limit_vehicle_health()
             case RAC3ITEM.NO_AMMO_TRAP:
                 for weapon_name in non_prog_weapon_data.keys():
                     if self.UnlockItem[weapon_name]:
@@ -3438,6 +3438,24 @@ class Rac3Interface(GameInterface):
             self.delayed_debt_trap_count = 0
         # Add any other things we need to delay and process here
 
+    def limit_vehicle_health(self) -> None:
+        """Cap vehicle health at a displayed 1/100 without healing damaged or destroyed vehicles."""
+        pvars = self._read32(self.vehicle + 0x68, should_convert=False)
+        if not pvars:
+            return
+        health_addr = self._read32(pvars, should_convert=False)
+        if not health_addr:
+            return
+        max_health = self._read16(health_addr + 0x04, should_convert=False)
+        if not 0 < max_health <= 0x7FFF:
+            return
+
+        # The HUD truncates the percentage. Leave a small margin above 1% for float32 rounding.
+        target_health = max_health * 0.01001
+        health = self._read_float(health_addr, should_convert=False)
+        if health > target_health and not isclose(health, target_health, rel_tol=1e-7):
+            self._write_float(health_addr, target_health, should_convert=False)
+
     def health_cycler(self):
         """
         Enforces one HP challenge for player and vehicle if enabled in settings
@@ -3462,11 +3480,7 @@ class Rac3Interface(GameInterface):
 
         # Vehicle one HP challenge is independent of player_type
         if self.vehicle and self.options.one_hp_challenge.get(RAC3PLAYERTYPE.VEHICLE, False):
-            health_addr = self._read32(self._read32(self.vehicle + 0x68))
-            max_health = self._read32(self._read32(self.vehicle + 0x68) + 0x34)
-            target_health = max_health * 0.01
-            if self._read_float(health_addr) > target_health:
-                self._write_float(health_addr, target_health)
+            self.limit_vehicle_health()
 
         # If loading from the main menu we delay fixing the current health until the load is complete
         if self.main_menu:

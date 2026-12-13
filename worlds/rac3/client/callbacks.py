@@ -525,7 +525,9 @@ async def handle_save(ctx: "Context") -> None:
     if ctx.slot_data is None or save_key is None or ctx.save_file_identity != ctx.connected_identity:
         return
     if ctx.data_received:
-        local_save = ctx.game_interface.update_save()
+        local_save = ctx.game_interface.update_save(ctx.save_data)
+        if local_save is None:
+            return
         # logger.debug(f"local_save : {local_save}")
         # logger.debug(f"server_save: {ctx.save_data}")
         current_time = time()

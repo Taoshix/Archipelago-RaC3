@@ -21,7 +21,7 @@ from worlds.rac3.client.vendor_name_patch import VendorNamePatch
 from worlds.rac3.constants.action_type import ACTION_TYPE_NAMES, RAC3ACTIONTYPE
 from worlds.rac3.constants.check_type import CHECKTYPE
 from worlds.rac3.constants.cutscene_flag import RAC3CUTSCENEFLAG
-from worlds.rac3.constants.data.address import SAVE_DATA
+from worlds.rac3.constants.data.address import SAVE_DATA, WEAPON_LEVEL_IDS_BY_ADDRESS
 from worlds.rac3.constants.data.event import PLANET_COMPLETION_FLAGS
 from worlds.rac3.constants.data.gadget_def import RAC3_GADGETDEF_DATA_TABLE
 from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_data, filler_magnitude_data, gadget_data,
@@ -703,6 +703,12 @@ class Rac3Interface(GameInterface):
                 continue
 
             size, value = data
+            if size != default[0]:
+                continue
+            if address in [RAC3STATUS.HEALTH, RAC3STATUS.MAX_HEALTH] and not 0 < value <= 0xFF:
+                continue
+            if address in WEAPON_LEVEL_IDS_BY_ADDRESS and value not in WEAPON_LEVEL_IDS_BY_ADDRESS[address]:
+                continue
             match size:
                 case CHECKTYPE.BYTE:
                     self._write8(address, value)
@@ -3978,8 +3984,8 @@ class Rac3Interface(GameInterface):
         self._write_bytes(RAC3MESSAGEBOX.MESSAGE, msg_bytes)
         self._write_float(self._read32(RAC3MESSAGEBOX.VISIBLE_POINTER), 1.0)
 
-    def update_save(self) -> dict[int, tuple[int, int]]:
-        """Check if the game save is different to the server"""
+    def update_save(self, previous_save: dict[int, tuple[int, int]]) -> dict[int, tuple[int, int]] | None:
+        """Build a server side save, keeping valid values across deaths and transient invalid reads."""
         save: dict[int, tuple[int, int]] = {}
         for data in SAVE_DATA:
             match data.TYPE:
@@ -3989,6 +3995,24 @@ class Rac3Interface(GameInterface):
                     save[data.ADDRESS] = (data.TYPE, self._read16(data.ADDRESS))
                 case CHECKTYPE.INT:
                     save[data.ADDRESS] = (data.TYPE, self._read32(data.ADDRESS))
+
+        # A reset can clear campaign memory before the client detects the main menu.
+        max_health = save[RAC3STATUS.MAX_HEALTH][1]
+        if not max_health or not any(save[address][1] for address in WEAPON_LEVEL_IDS_BY_ADDRESS):
+            return None
+
+        if not save[RAC3STATUS.HEALTH][1]:
+            size, health = previous_save.get(RAC3STATUS.HEALTH, (CHECKTYPE.BYTE, max_health))
+            if size != CHECKTYPE.BYTE or not 0 < health <= max_health:
+                health = max_health
+            save[RAC3STATUS.HEALTH] = (CHECKTYPE.BYTE, health)
+
+        for address, variants in WEAPON_LEVEL_IDS_BY_ADDRESS.items():
+            if save[address][1] not in variants:
+                size, level_id = previous_save.get(address, (CHECKTYPE.BYTE, variants[0]))
+                if size != CHECKTYPE.BYTE or level_id not in variants:
+                    level_id = variants[0]
+                save[address] = (CHECKTYPE.BYTE, level_id)
 
         save.update({address: (CHECKTYPE.INT, item_id)
                      for address, item_id in zip(QUICK_SELECT_ADDRESSES, self.read_quick_select())})

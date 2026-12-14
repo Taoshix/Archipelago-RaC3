@@ -471,10 +471,12 @@ class Rac3Context(CommonContext):
         await self.send_connect()
 
     def reset_server_state(self) -> None:
+        self.game_interface.discard_pending_writes()
         super().reset_server_state()
         self.slot_data = None
 
     def reset_session_state(self) -> None:
+        self.game_interface.discard_pending_writes()
         super().reset_session_state()
         self.game_interface.reset_tracked_progress()
         self.save_data = {}

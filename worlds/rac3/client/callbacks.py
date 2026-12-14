@@ -34,6 +34,10 @@ if TYPE_CHECKING:
     from worlds.rac3.client.client import Rac3Context as Context
 
 
+def _server_connected(ctx: "Context") -> bool:
+    return ctx.server is not None and ctx.server.socket.open and ctx.slot is not None and ctx.slot_data is not None
+
+
 async def pcsx2_sync_task(ctx: "Context") -> None:
     """Connects to PCSX2 and loops through update functions until the connection is closed.
     :param ctx: RAC3 context class
@@ -49,7 +53,7 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
     await sleep(0.25) # Let the client UI load before attempting to connect to the game
     while not ctx.exit_event.is_set():
         try:
-            connected_to_server = ctx.server is not None and ctx.slot is not None and ctx.slot_data is not None
+            connected_to_server = _server_connected(ctx)
             connected_to_game = ctx.game_interface.get_connection_state()
             if connected_to_game and not ctx.is_connected_to_game:
                 logger.info(f"Connected to {RAC3OPTION.GAME_TITLE_FULL}")
@@ -60,6 +64,7 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
 
             if not connected_to_game and not ctx.game_interface.is_connecting:
                 if ctx.is_connected_to_game:
+                    ctx.is_connected_to_game = False
                     ctx.game_interface.disconnect_from_game()
                     logger.info("Connection to game lost")
                 elif ctx.last_pine_message is None:
@@ -104,6 +109,7 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
 
         except ConnectionError:
             logger.info("ConnectionError")
+            ctx.is_connected_to_game = False
             ctx.game_interface.disconnect_from_game()
         except Exception as e:
             logger.info("ExceptionError")
@@ -111,7 +117,9 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
                 logger.error(str(e))
             else:
                 logger.error(format_exc())
-            # await sleep(3)
+        finally:
+            # Successful cycles flush their writes. Never carry an unfinished batch into the next cycle.
+            ctx.game_interface.discard_pending_writes()
 
         await sleep(ctx.fps)
     logger.info(f"{RAC3OPTION.GAME_TITLE_FULL} Client Shutdown")
@@ -140,7 +148,10 @@ async def _handle_game_ready(ctx: "Context") -> None:
             if not ctx.data_received or not ctx.game_interface.is_campaign_level_ready():
                 return
             file_identity = ctx.connected_identity
+            server = ctx.server
             await ctx.send_msgs([ClientMessage.status_update(ClientStatus.CLIENT_PLAYING)])
+            if ctx.server is not server or not _server_connected(ctx):
+                return
             if ctx.connected_identity != file_identity or not ctx.game_interface.is_campaign_level_ready():
                 return
             ctx.last_game_message = None
@@ -161,7 +172,7 @@ async def _handle_game_ready(ctx: "Context") -> None:
                 ctx.game_interface.filler_items(item.item)
             ctx.processed_item_count = items_to_restore
             await ctx.send_msgs([ClientMessage.set_processed(ctx.processed_item_count)])
-            if ctx.connected_identity != file_identity:
+            if ctx.server is not server or not _server_connected(ctx) or ctx.connected_identity != file_identity:
                 return
             logger.info(f"Items Processed: {ctx.processed_item_count}")
             logger.info("Checking locations...")
@@ -221,6 +232,7 @@ async def update(ctx: "Context") -> None:
     """Called continuously
     :param ctx: RAC3 context class
     """
+    server = ctx.server
     ctx.game_interface.early_update()
     # Check codecave and set values if needed
     await handle_codecave(ctx)
@@ -242,6 +254,8 @@ async def update(ctx: "Context") -> None:
     await handle_respawn(ctx)
     # Check the vendor
     await handle_vendors(ctx)
+    if ctx.server is not server or not _server_connected(ctx):
+        return
     if ctx.code_cave_setup:
         ctx.game_interface.overwrite_pda_vendor_prompts()
     # Check sequence breaks
@@ -249,6 +263,8 @@ async def update(ctx: "Context") -> None:
     ctx.game_interface.late_update()
     # Save to the server
     await handle_save(ctx)
+    if ctx.server is not server or not _server_connected(ctx):
+        return
     ctx.game_interface.overwrite_planet_location_counts(
         ctx.server_locations, ctx.checked_locations | ctx.locations_checked)
     # logger.info(f"Update is called")

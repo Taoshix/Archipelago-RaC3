@@ -241,6 +241,9 @@ class Rac3Interface(GameInterface):
     message_display: bool = False
     ship_slot_limit: int = 0
     pda_vendor: int = 0
+    klunk_controller: int = 0
+    klunk_fight: bool = False
+    klunk_ship_respawn: bool = False
     last_in_vehicle_time: float = 0.0
     last_in_vendor_time: float = 0.0
     deathlink_grace_period: float = 0.0
@@ -883,6 +886,7 @@ class Rac3Interface(GameInterface):
         else:
             self.holo_door = 0
         self.pause_check()
+        self.check_klunk_fight()
         if (self.new_planet or self.between_planets or self.is_reloading
             or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
             self.invalidate_string_table_cache()
@@ -893,6 +897,33 @@ class Rac3Interface(GameInterface):
         self.determine_armor_vendor_items()
         self.vehicle_check()
         self.check_latches()
+
+    def check_klunk_fight(self) -> None:
+        """Check the live controller because the taxi shortcut also sets the Klunk fight start flag."""
+        self.klunk_fight = False
+        if self.new_planet or self.planet != RAC3REGION.METROPOLIS:
+            self.klunk_ship_respawn = False
+        if (self.planet != RAC3REGION.METROPOLIS or self.between_planets or self.is_reloading
+            or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
+            self.klunk_controller = 0
+            return
+
+        if self.new_planet or not self.klunk_controller:
+            self.klunk_controller = self.find_moby_by_id_iteration(0x21)
+        if not self.klunk_controller:
+            return
+
+        addr = self.klunk_controller
+        state, flags, moby_class, uid = self._read16_batch([addr + 0x20, addr + 0x34, addr + 0xAA, addr + 0xB2])
+        if uid != 0x21 or moby_class != 0x1D33:
+            self.klunk_controller = 0
+            return
+        # Only the low byte holds the state. State 3 removes Clank until the controller enters state 4.
+        state &= 0xFF
+        self.klunk_fight = state == 3
+        # The controller sets bit 1 after the victory teleport, several frames after FORCE_RELOAD clears.
+        if state in [1, 2, 3] or (state == 4 and flags & 2):
+            self.klunk_ship_respawn = False
 
     def find_pda_vendor(self) -> int:
         """Traverse the moby linked list on Qwarks Hideout to find the PDA vendor moby and return its address"""
@@ -1896,6 +1927,7 @@ class Rac3Interface(GameInterface):
         """Handle respawning the player, to their ship if available, otherwise to the most recent checkpoint"""
         if self.should_overwrite_respawn():
             logger.debug(f"Player respawned on: {self.planet}")
+            self.klunk_ship_respawn = self.planet == RAC3REGION.METROPOLIS and bool(self.boss_klunk)
             self.force_respawn(True)
         else:
             logger.debug(f"Player respawned at last checkpoint on: {self.planet}")
@@ -1915,6 +1947,8 @@ class Rac3Interface(GameInterface):
                 return False
             case RAC3REGION.MARCADIA:
                 return self._read32(RAC3STATUS.MARCADIA_SECTION) < 2  # 1: Main, 2: Rangers, 3: LDF
+            case RAC3REGION.METROPOLIS:
+                return not self.klunk_fight
             case _:
                 return True
 
@@ -3235,6 +3269,7 @@ class Rac3Interface(GameInterface):
         # Special cases where Clank is already removed
         if ((self.planet == RAC3REGION.HOLOSTAR_STUDIOS and not self._read8(RAC3STATUS.HOLOSTAR_CLANK_FIX))
             or self.planet == RAC3REGION.AQUATOS_BASE
+            or self.klunk_fight
             or not self.UnlockItem[RAC3ITEM.CLANK]
             or self.clank_disabled_trap):
             self._write8(RAC3STATUS.NO_CLANK, 1)
@@ -3400,6 +3435,14 @@ class Rac3Interface(GameInterface):
                     self.safe_patch_instruction(instruction)
                 elif not one_hp:
                     self.safe_patch_instruction(instruction, restore=True)
+            return
+
+        if self.planet == RAC3REGION.METROPOLIS:
+            # Reloading after Klunk replays the victory teleport and moves Ratchet away from the ship.
+            if self.between_planets or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE:
+                return
+            for instruction in planet_patches:
+                self.safe_patch_instruction(instruction, restore=not self.klunk_ship_respawn)
             return
 
         # Apply all non-conditional patches for the current planet.

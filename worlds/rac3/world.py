@@ -262,7 +262,7 @@ class RaC3World(World):
                         "Additional Sewer, Crystal Trade locations, Additional Nanotech level locations or Additional "
                         "Weapon Level locations.")
         if count <= 10 and sum(self.options.start_inventory_from_pool.value.values()) <= 10:
-            message += "\nConsider adding some items to your starting_items_from_pool or "
+            message += "\nConsider adding some items to your start_inventory_from_pool or "
         else:
             message += "\nConsider "
         message += f"adjusting some of the following options: {option_list}"

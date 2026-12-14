@@ -3866,10 +3866,12 @@ class Rac3Interface(GameInterface):
                         break
                 self.notification_merge_count = merge_count
                 msg_list, longest_line_length = self.format_textbox_string(merged_message)
+                # The game updates the notification widget twice per gameplay tick.
+                ticks_per_second = 100 if self.current_game == RAC3VERSION.EU_ID else 120
                 if not self.message_display:
                     if self.notification_time < current_time:
                         self.notification_time = current_time + merged_notification.duration
-                    display_time = int((self.notification_time - current_time) * 120)
+                    display_time = int((self.notification_time - current_time) * ticks_per_second)
                     self.messagebox(msg_list, longest_line_length, theme, display_time)
                 else:
                     write_message = b""
@@ -3881,12 +3883,12 @@ class Rac3Interface(GameInterface):
                         # expire
                         if self.notification_time - current_time < 1.5:
                             self.notification_time = current_time + 1.5
-                        display_time = int((self.notification_time - current_time) * 120)
+                        display_time = int((self.notification_time - current_time) * ticks_per_second)
                         # A lot of messages can cause this value to go negative and if so, set a minimum display
                         # time
                         if display_time < 0:
                             self.notification_time = current_time + 1
-                            display_time = int((self.notification_time - current_time) * 120)
+                            display_time = int((self.notification_time - current_time) * ticks_per_second)
                         self.messagebox(msg_list, longest_line_length, theme, display_time)
                         # logger.debug("Warning: Incorrect Display message detected")
                         # logger.debug(f"Message: {merged_message}")

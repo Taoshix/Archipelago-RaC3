@@ -5,6 +5,7 @@ from time import time
 
 import Utils
 from CommonClient import get_base_parser, gui_enabled, logger, server_loop
+from MultiServer import mark_raw
 from NetUtils import NetworkItem
 from Utils import Any, async_start, init_logging
 from worlds.rac3.client.callbacks import handle_respawn, pcsx2_sync_task, update
@@ -224,17 +225,20 @@ class CommandProcessor(ClientCommandProcessor):
             if self.verify():
                 self.ctx.game_interface.enqueue_notification(f"RY3NO max upgrade set to Lv{args[0]}")
 
-    def _cmd_messagebox(self, *args: str) -> None:
-        """Displays a message box in-game with the specified message.
-        :param args: Message to be displayed in game"""
+    @mark_raw
+    def _cmd_messagebox(self, message: str = "") -> None:
+        r"""Display a message in-game. Use \n for new lines and \GREEN or \NORMAL to change colors."""
         if not self.verify():
             return
         if isinstance(self.ctx, Rac3Context):
-            message = " ".join(args).replace("\\n", "\n")
-            self.ctx.game_interface.enqueue_notification(message[:250:], duration=5.0)
-            if len(message) > 250:
-                self.output("Message longer than 250 characters, truncated to fit in message box.")
-            self.output(f"Message box displayed with message: {message[:250:]}")
+            if not message:
+                self.output("Please type a message after the command.")
+                return
+            message = message.replace("\\n", "\n")
+            if self.ctx.game_interface.enqueue_notification(message, duration=5.0):
+                self.output(f"Queued message: {message}")
+            else:
+                self.output("Message queued but will be truncated to fit the message box.")
 
     def _cmd_one_hp(self, *args: str) -> None:
         """Toggles One HP Challenge for the specified character.

@@ -15,8 +15,10 @@ from worlds.rac3.client.general_interface import GameInterface
 from worlds.rac3.client.notification import RAC3NOTIFICATION
 from worlds.rac3.client.string_table import StringTable
 from worlds.rac3.client.string_table_entry import StringTableEntry
-from worlds.rac3.client.texthelper import (MEGA_VENDOR_NAME_TEXT_IDS, TEXT_BYTE_TO_EXPECTED_WIDTH,
-                                           VENDOR_ITEM_NAME_TEXT_IDS, format_planet_location_counts, remove_accents)
+from worlds.rac3.client.texthelper import (
+    EXTENDED_CHARACTER_SET, MEGA_VENDOR_NAME_TEXT_IDS, TEXT_BYTE_TO_EXPECTED_WIDTH, VENDOR_ITEM_NAME_TEXT_IDS,
+    format_planet_location_counts, normalize_game_text,
+)
 from worlds.rac3.client.vendor_name_patch import VendorNamePatch
 from worlds.rac3.constants.action_type import ACTION_TYPE_NAMES, RAC3ACTIONTYPE
 from worlds.rac3.constants.check_type import CHECKTYPE
@@ -3833,23 +3835,28 @@ class Rac3Interface(GameInterface):
         self._write8(self.pda_vendor + 0x94, 0)  # Set bought flag to 0
         self._write8(self.pda_vendor + 0x20, 1)  # Reset interaction state
 
+    def notification_fits(self, message: str) -> bool:
+        """Each newline becomes a null terminator, and the final line needs one too."""
+        if message.count("\n") + 1 > RAC3MESSAGEBOX.MAX_LINES:
+            return False
+        encoded, _ = self.format_color_string(message)
+        return len(encoded) + 1 <= RAC3INSTRUCTION.NOTIFICATION_BUFFER_SIZE
+
     def enqueue_notification(self,
                              message_or_notification: str | RAC3NOTIFICATION,
                              theme: int = RAC3BOXTHEME.DEFAULT,
-                             duration: float = 3.0) -> None:
-        """Append a notification to the queue from a message or pre-built RAC3NOTIFICATION."""
+                             duration: float = 3.0) -> bool:
+        """Queue a notification and report whether it will fit without truncation."""
         if isinstance(message_or_notification, RAC3NOTIFICATION):
             notification = message_or_notification
-            message = notification.message
         else:
-            message = message_or_notification
-            notification = RAC3NOTIFICATION(message, theme, duration)
-
-        # Warn and truncate if message exceeds 250 characters
-        if len(message) > 250:
-            logger.warning(f"Notification message exceeds 250 chars ({len(message)}), truncating: {message[:50]}...")
-            notification.message = message[:250]
+            notification = RAC3NOTIFICATION(message_or_notification, theme, duration)
         self.notification_queue.append(notification)
+        if not self.notification_fits(notification.message):
+            logger.warning(f"Notification exceeds {RAC3INSTRUCTION.NOTIFICATION_BUFFER_SIZE} bytes or "
+                           f"{RAC3MESSAGEBOX.MAX_LINES} lines, truncating: {notification.message[:50]}...")
+            return False
+        return True
 
     def dequeue_notifications(self, count: int = 1) -> None:
         """Pop up to `count` notifications from the front of the queue."""
@@ -3888,24 +3895,17 @@ class Rac3Interface(GameInterface):
                     next_duration = self.notification_queue[0].duration
                 self.notification_time = current_time + next_duration
             if self.notification_queue:
-                # Merge up to 3 notifications of the same theme, but do not exceed 250 chars
+                # Leave the next notification queued if it would be cut off.
                 merged_notification = self.notification_queue[0]
                 merged_message = merged_notification.message
                 theme = merged_notification.theme
                 merge_count = 1
-                total_length = len(merged_message)
-                for i in range(1, min(3, len(self.notification_queue))):
-                    next_notification = self.notification_queue[i]
-                    next_message = next_notification.message
-                    next_theme = next_notification.theme
-                    # +1 for the '\n' separator
-                    add_length = 1 + len(next_message)
-                    if next_theme == theme and (total_length + add_length) <= 250:
-                        merged_message += "\n" + next_message
-                        total_length += add_length
-                        merge_count += 1
-                    else:
+                for next_notification in self.notification_queue[1:3]:
+                    combined = merged_message + "\n" + next_notification.message
+                    if next_notification.theme != theme or not self.notification_fits(combined):
                         break
+                    merged_message = combined
+                    merge_count += 1
                 self.notification_merge_count = merge_count
                 msg_list, longest_line_length = self.format_textbox_string(merged_message)
                 # The game updates the notification widget twice per gameplay tick.
@@ -3916,11 +3916,10 @@ class Rac3Interface(GameInterface):
                     display_time = int((self.notification_time - current_time) * ticks_per_second)
                     self.messagebox(msg_list, longest_line_length, theme, display_time)
                 else:
-                    write_message = b""
-                    for line in msg_list:
-                        write_message += line
-                    read_message = self._read_bytes(RAC3MESSAGEBOX.MESSAGE, len(write_message))
-                    if read_message != write_message:
+                    write_message = b"".join(msg_list)
+                    address = self.messagebox_address(len(write_message))
+                    if (self._read32(RAC3MESSAGEBOX.TEXT_POINTER) != address
+                        or self._read_bytes(address, len(write_message)) != write_message):
                         # Give the player a bit more time to read the new appended line in case it was about to
                         # expire
                         if self.notification_time - current_time < 1.5:
@@ -3932,10 +3931,6 @@ class Rac3Interface(GameInterface):
                             self.notification_time = current_time + 1
                             display_time = int((self.notification_time - current_time) * ticks_per_second)
                         self.messagebox(msg_list, longest_line_length, theme, display_time)
-                        # logger.debug("Warning: Incorrect Display message detected")
-                        # logger.debug(f"Message: {merged_message}")
-                        # logger.debug(f"{read_message}")
-                        # logger.debug(f"{write_message}")
                     self.notification_paused_remaining = max(0.0, self.notification_time - current_time)
         else:
             self.notification_time = 0
@@ -3951,55 +3946,46 @@ class Rac3Interface(GameInterface):
 
     def format_textbox_string(self, msg: str) -> tuple[list[bytes], int]:
         """Process a full message into game insertable bytes, for use with in game pop-ups"""
-        # Split message on \n to handle newlines
-        lines = msg.split("\n")
-        # Write each line to memory, update string pointers
+        remaining = RAC3INSTRUCTION.NOTIFICATION_BUFFER_SIZE
         longest_line_length = 0
-        message_list: list[bytes] = []
-        for _idx, line in enumerate(lines):
-            # Convert to bytes, add null terminator
-            line_bytes, line_expected_length = self.format_color_string(line)
-            line_bytes += b"\x00"
-            message_list.append(line_bytes)
-            if line_expected_length > longest_line_length:
-                longest_line_length = line_expected_length
+        message_list = []
+        for line in msg.split("\n"):
+            if not remaining or len(message_list) == RAC3MESSAGEBOX.MAX_LINES:
+                break
+            line_bytes, width = self.format_color_string(line, remaining - 1)
+            message_list.append(line_bytes + b"\x00")
+            remaining -= len(line_bytes) + 1
+            longest_line_length = max(longest_line_length, width)
         return message_list, longest_line_length
 
-    @staticmethod
-    def format_color_string(msg: str) -> tuple[bytes, int]:
-        """Converts a message string with color formatting to game insertable bytes with color formatting"""
-        # Normalize and strip accents so characters are ASCII-safe for the game
-        # noinspection PyBroadException
-        try:
-            msg = remove_accents(msg)
-        except Exception:
-            # Fallback: if remove_accents fails, continue with original msg
-            pass
+    def format_color_string(self, msg: str, max_bytes: int | None = None) -> tuple[bytes, int]:
+        """Encode formatted text and measure each displayed glyph once."""
+        extended = self.current_game in (RAC3VERSION.US_ID, RAC3VERSION.US_GH_ID, RAC3VERSION.EU_ID)
+        msg = normalize_game_text(msg, extended)
+        for code, byte in FORMAT_NAME_TO_BYTE.items():
+            msg = msg.replace(code, chr(byte))
+
         result = bytearray()
-        i = 0
         expected_length = 0
-        while i < len(msg):
-            matched = False
-            for code, byte in FORMAT_NAME_TO_BYTE.items():
-                if msg.startswith(code, i):
-                    # Insert the color code byte (as a single byte)
-                    if isinstance(byte, str):
-                        byte = ord(byte)
-                    expected_length += TEXT_BYTE_TO_EXPECTED_WIDTH.get(byte, 7)
-                    result.append(byte)
-                    i += len(code)
-                    matched = True
-                    break
-            if not matched:
-                # Insert the ASCII value of the character
-                msg_ordinal = ord(msg[i])
-                if msg_ordinal < 0 or msg_ordinal > 0x7F:
-                    # Replace unsupported characters with a question mark
-                    msg_ordinal = ord("?")
-                result.append(msg_ordinal)
-                expected_length += TEXT_BYTE_TO_EXPECTED_WIDTH.get(msg_ordinal, 7)
-                i += 1
+        for char in msg:
+            if max_bytes is not None and len(result) + (1 if char.isascii() else 2) > max_bytes:
+                break
+            if char.isascii():
+                result.append(ord(char))
+                expected_length += TEXT_BYTE_TO_EXPECTED_WIDTH[ord(char)]
+            else:
+                index, width = EXTENDED_CHARACTER_SET[char]
+                result.extend((0x80, index))
+                expected_length += width
         return bytes(result), expected_length
+
+    def messagebox_address(self, size: int) -> int:
+        """Keep short messages at regular addresses and use the reserved code cave buffer for longer ones."""
+        if size <= RAC3MESSAGEBOX.MESSAGE_SIZE:
+            return RAC3MESSAGEBOX.MESSAGE
+        if size > RAC3INSTRUCTION.NOTIFICATION_BUFFER_SIZE:
+            raise ValueError("Notification exceeds the reserved code cave buffer")
+        return RAC3INSTRUCTION.NOTIFICATION_BUFFER
 
     def messagebox(self,
                    msg_list: list[bytes],
@@ -4009,23 +3995,18 @@ class Rac3Interface(GameInterface):
         """Update the contents of the current pop-up message"""
         if _time < 0:
             _time = 0
-        curr_addr = RAC3MESSAGEBOX.MESSAGE
-        msg_bytes = b""
+        msg_bytes = b"".join(msg_list)
+        address = self.messagebox_address(len(msg_bytes))
+        curr_addr = address
         for idx, line in enumerate(msg_list):
-            msg_bytes += line
-            # self._write_bytes(curr_addr, line)
-            # Write pointer to this line at pointer_addr + 4*idx
             self._write32(RAC3MESSAGEBOX.TEXT_POINTER + 4 * idx, curr_addr)
-            # Move to next address after this string
             curr_addr += len(line)
         self._write32(RAC3MESSAGEBOX.NUM_LINES, len(msg_list))
-        width = longest_line_length
         self.write_messagebox_theme(box_theme)
 
         self._write32(RAC3MESSAGEBOX.TIMER, _time)
-        self._write32(RAC3MESSAGEBOX.TEXT_POINTER, RAC3MESSAGEBOX.MESSAGE)
-        self._write32(RAC3MESSAGEBOX.BOX_WIDTH, width)
-        self._write_bytes(RAC3MESSAGEBOX.MESSAGE, msg_bytes)
+        self._write32(RAC3MESSAGEBOX.BOX_WIDTH, longest_line_length)
+        self._write_bytes(address, msg_bytes)
         self._write_float(self._read32(RAC3MESSAGEBOX.VISIBLE_POINTER), 1.0)
 
     def update_save(self, previous_save: dict[int, tuple[int, int]]) -> dict[int, tuple[int, int]] | None:

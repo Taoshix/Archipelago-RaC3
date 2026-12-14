@@ -40,10 +40,16 @@ def get_sent_item_message(ctx: "Rac3Context", net_item: NetworkItem, player_name
     return f"Sent {player_name}'s {item_name}"
 
 
-def remove_accents(input_str):
-    """Converts Unicode accented characters to their base ASCII equivalent"""
-    nfkd_form = unicodedata.normalize("NFKD", input_str)
-    return nfkd_form.encode("ascii", "ignore").decode("ascii")
+def normalize_game_text(text: str, extended: bool) -> str:
+    """Keep supported characters, using ASCII equivalents or '?' for unsupported ones."""
+    if text.isascii():
+        return text
+
+    return "".join(
+        char if char.isascii() or (extended and char in EXTENDED_CHARACTER_SET)
+        else unicodedata.normalize("NFKD", char).encode("ascii", "ignore").decode("ascii") or "?"
+        for char in unicodedata.normalize("NFC", text)
+    )
 
 
 def format_planet_location_counts(checked: int, total: int, groups: list[tuple[str, int, int]]) -> tuple[str, float]:
@@ -207,6 +213,22 @@ TEXT_BYTE_TO_EXPECTED_WIDTH = {
     0x7E: 8,  # ~
     0x7F: 0,  # DEL
 }
+EXTENDED_CHARACTER_SET: dict[str, tuple[int, int]] = {
+    "¡": (0x02, 3), "©": (0x03, 11), "«": (0x05, 7), "®": (0x06, 11), "»": (0x09, 7), "¿": (0x0A, 8),
+    "À": (0x0B, 11), "Á": (0x0C, 11), "Â": (0x0D, 11), "Ä": (0x0E, 11), "Ç": (0x0F, 9),
+    "È": (0x10, 8), "É": (0x11, 8), "Ê": (0x12, 8),
+    "Ì": (0x13, 4), "Í": (0x14, 4), "Î": (0x15, 6), "Ï": (0x16, 6), "Ñ": (0x17, 10),
+    "Ó": (0x18, 10), "Ô": (0x19, 10), "Ö": (0x1A, 10),
+    "Ù": (0x1B, 9), "Ú": (0x1C, 9), "Û": (0x1D, 9), "Ü": (0x1E, 9), "ß": (0x1F, 8),
+    "à": (0x20, 8), "á": (0x21, 8), "â": (0x22, 8), "ä": (0x23, 8), "ç": (0x24, 8),
+    "è": (0x26, 8), "é": (0x27, 8), "ê": (0x28, 8), "ë": (0x29, 8),
+    "ì": (0x2A, 4), "í": (0x2B, 4), "î": (0x2C, 6), "ï": (0x2D, 6), "ñ": (0x2E, 8),
+    "ò": (0x2F, 8), "ó": (0x30, 8), "ô": (0x31, 8), "ö": (0x32, 8),
+    "ù": (0x33, 8), "ú": (0x34, 8), "û": (0x35, 8), "ü": (0x36, 8),
+    "Œ": (0x37, 15), "œ": (0x38, 13), "–": (0x39, 8), "‘": (0x3A, 3), "’": (0x3B, 3),
+    "“": (0x3C, 6), "”": (0x3D, 6), "…": (0x3E, 12),
+}
+
 
 VENDOR_ITEM_NAME_TEXT_IDS: dict[str, int] = {
     RAC3ITEM.SHOCK_BLASTER: 0x0AA0,

@@ -3621,17 +3621,16 @@ class Rac3Interface(GameInterface):
         self.puzzle_cycler(wrench, RAC3SPEEDUPS.BOLT_CRANK, "turned_the_bolt_cranks",
                            PLANETS_WITH_BOLT_CRANK_PUZZLES, BOLT_CRANK_TO_REGION)
 
-        if self.new_planet and self.planet != RAC3REGION.TYHRRANOSIS and self.tyhrra_intro > 0:
-            if RAC3PROGRESSFLAG.TYHRRANOSIS_COMPLETE_PROLOGUE[1] not in self._read_bits(
-                RAC3PROGRESSFLAG.TYHRRANOSIS_COMPLETE_PROLOGUE[0]):
-                self.tyhrra_intro = 0
+        if self.new_planet and self.planet != RAC3REGION.TYHRRANOSIS:
+            self.tyhrra_intro = 0
         if self.options.speedups.get(RAC3SPEEDUPS.HALO_JUMPS, False):
             for check, region in HALO_JUMP_TO_REGION.items():
                 if self.planet in region:
                     if (region == RAC3REGION.TYHRRANOSIS and self.tyhrra_intro == 0
                         and not self.between_planets):
                         self.tyhrra_intro = 1
-                        self.force_respawn()
+                        if not self._read_flag(RAC3PROGRESSFLAG.TYHRRANOSIS_COMPLETE_PROLOGUE):
+                            self.force_respawn()
 
                     self._write_bits(check)
 

@@ -50,7 +50,7 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
                        "and should not be used for normal play!\n")
     connection_retry_attempts: int = 0
     game_initialized = False
-    await sleep(0.25) # Let the client UI load before attempting to connect to the game
+    await sleep(0.25)  # Let the client UI load before attempting to connect to the game
     while not ctx.exit_event.is_set():
         try:
             connected_to_server = _server_connected(ctx)

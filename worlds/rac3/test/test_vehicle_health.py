@@ -12,6 +12,7 @@ from worlds.rac3.constants.player_type import RAC3PLAYERTYPE
 
 class TestVehicleHealth(TestCase):
     def setUp(self):
+        """Set up the client"""
         self.game = Rac3Interface()
         self.game.write_batcher = {}
         self.game.vehicle = 0x01A00000

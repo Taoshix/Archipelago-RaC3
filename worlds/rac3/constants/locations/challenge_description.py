@@ -4,13 +4,12 @@ from worlds.rac3.constants.locations.general import RAC3LOCATION
 from worlds.rac3.constants.locations.tbolts import RAC3TBOLT
 from worlds.rac3.constants.version import RAC3VERSION
 
-
 CHALLENGE_COMPLETE_LOC_KEY = "CHALLENGE_COMPLETE"
 CHALLENGE_COMPLETE_MSG = "Challenge Complete.\1All Rewards Collected."
 FINAL_BOSS_CHALLENGES = {RAC3LOCATION.COMMAND_CENTER_NEFARIOUS, RAC3LOCATION.COMMAND_CENTER_BIOBLITERATOR}
 
 VR_TRAINING_NAME = 0x160A
-# Name an description use same string in game, so we separate them
+# Name and description use same string in game, so we separate them
 VR_TRAINING_DESCRIPTION = VR_TRAINING_NAME + 1
 GAUNTLET_DESCRIPTION = 0x160D
 

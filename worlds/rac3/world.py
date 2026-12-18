@@ -111,7 +111,7 @@ class RaC3World(World):
         if self.options.goal_nano.value > 100 and not self.options.ngplus_start.value:
             self.options.goal_nano.value = 100
             rac3_logger.info(f"Player: {self.player_name} had their required nanotech reduced to 100 "
-                            f"because New Game+ start is disabled")
+                             f"because New Game+ start is disabled")
         if self.options.goal_museum.value and not self.options.ngplus_items.value:
             self.options.ngplus_items.value = self.options.ngplus_items.option_true
             rac3_logger.info(f"Player: {self.player_name} had New Game+ Items enabled for the Museum goal")
@@ -385,9 +385,10 @@ class RaC3World(World):
             inventory[item.name] = inventory.get(item.name, 0) + 1
             return
 
-        raise OptionError(f"{self.player_name} has no reachable check that can hold an item to unlock Qwark on Florana. "
-                          "Make a pre-Qwark check available, add a Heli-Pack or Charge Boots to starting inventory, "
-                          "or set generation_behavior to start_inventory.")
+        raise OptionError(
+            f"{self.player_name} has no reachable check that can hold an item to unlock Qwark on Florana. "
+            "Make a pre-Qwark check available, add a Heli-Pack or Charge Boots to starting inventory, "
+            "or set generation_behavior to start_inventory.")
 
     # Begin Fill stage
     # Distribute early items

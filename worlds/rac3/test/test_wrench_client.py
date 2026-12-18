@@ -13,6 +13,7 @@ from worlds.rac3.constants.wrench import RAC3WRENCH
 
 class TestWrenchClient(TestCase):
     def setUp(self):
+        """Set up the client"""
         self.game = Rac3Interface()
         self.game.current_game = RAC3VERSION.US_ID
         self.game.planet = RAC3REGION.STARSHIP_PHOENIX

@@ -10,6 +10,7 @@ from worlds.rac3.constants.region import RAC3REGION
 
 class TestVehicleDeathLink(TestCase):
     def setUp(self):
+        """Set up the client"""
         self.game = Rac3Interface()
         self.game.write_batcher = {}
         self.game.can_be_killed = Mock(return_value=True)

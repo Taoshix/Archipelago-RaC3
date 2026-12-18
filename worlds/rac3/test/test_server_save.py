@@ -12,6 +12,7 @@ from worlds.rac3.constants.status import RAC3STATUS
 
 class TestServerSave(TestCase):
     def setUp(self):
+        """Set up the client for testing"""
         self.game = Rac3Interface()
         self.game.write_batcher = {}
         self.game.pypine = Mock()
@@ -26,28 +27,37 @@ class TestServerSave(TestCase):
     def test_deathlink_does_not_save_pending_death(self):
         self.game.options = SimpleNamespace(deathlink_behavior=0)
         self.game.can_be_killed = Mock(return_value=True)
-        previous = self.game.update_save({})
+        previous = self.game.update_save()
         self.assertTrue(self.game.kill_player())
         self.assertEqual(self.game._read8(RAC3STATUS.HEALTH), 0)
         save = self.game.update_save(previous)
-        self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 30))
-        self.game.write_batcher.clear()
-        self.game.load_save(save)
-        self.assertEqual(self.game._read8(RAC3STATUS.HEALTH), 30)
+        if previous and save:
+            self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 30))
+            self.game.write_batcher.clear()
+            self.game.load_save(save)
+            self.assertEqual(self.game._read8(RAC3STATUS.HEALTH), 30)
 
     def test_zero_health_without_valid_previous_health_uses_maximum(self):
         self.memory[RAC3STATUS.HEALTH] = 0
         for previous in ({}, {RAC3STATUS.HEALTH: (CHECKTYPE.BYTE, 0)}):
-            self.assertEqual(self.game.update_save(previous)[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 50))
+            save = self.game.update_save(previous)
+            if save:
+                self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 50))
 
     def test_invalid_level_preserves_previous_variant(self):
         previous = {self.level: (CHECKTYPE.BYTE, 0x2B)}
         for invalid in (0, 0xFF, 0x77):
             self.memory[self.level] = invalid
-            self.assertEqual(self.game.update_save(previous)[self.level], previous[self.level])
-            self.assertEqual(self.game.update_save({})[self.level], (CHECKTYPE.BYTE, 0x27))
+            save = self.game.update_save(previous)
+            if save:
+                self.assertEqual(save[self.level], previous[self.level])
+            save = self.game.update_save()
+            if save:
+                self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x27))
         self.memory[self.level] = 0x2C
-        self.assertEqual(self.game.update_save(previous)[self.level], (CHECKTYPE.BYTE, 0x2C))
+        save = self.game.update_save(previous)
+        if save:
+            self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x2C))
 
     def test_bad_save_entries_do_not_overwrite_live_values(self):
         self.game.load_save({

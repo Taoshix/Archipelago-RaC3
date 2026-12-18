@@ -229,7 +229,6 @@ EXTENDED_CHARACTER_SET: dict[str, tuple[int, int]] = {
     "“": (0x3C, 6), "”": (0x3D, 6), "…": (0x3E, 12),
 }
 
-
 VENDOR_ITEM_NAME_TEXT_IDS: dict[str, int] = {
     RAC3ITEM.SHOCK_BLASTER: 0x0AA0,
     RAC3ITEM.NITRO_LAUNCHER: 0x00B9,
@@ -256,7 +255,6 @@ VENDOR_ITEM_NAME_TEXT_IDS: dict[str, int] = {
     RAC3ITEM.AEGIS: 0x13EF,
     RAC3ITEM.INFERNOX: 0x13F0,
 }
-
 
 MEGA_VENDOR_NAME_TEXT_IDS: dict[str, int] = {
     RAC3ITEM.SHOCK_BLASTER: 0x0DB7,

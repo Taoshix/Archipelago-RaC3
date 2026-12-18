@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 from BaseClasses import CollectionState
 from rule_builder.field_resolvers import FromOption
 from rule_builder.options import OptionFilter
-from rule_builder.rules import And, CanReachLocation, CanReachRegion, Filtered, Has, HasAll, HasAllCounts, HasAny
-from rule_builder.rules import HasFromList, HasFromListUnique, Or, Rule, True_
+from rule_builder.rules import (And, CanReachLocation, CanReachRegion, Filtered, Has, HasAll, HasAllCounts, HasAny,
+                                HasFromList, HasFromListUnique, Or, Rule, True_)
 from worlds.rac3.constants.data.item import infobot_data
 from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET
 from worlds.rac3.constants.event import RAC3EVENT
@@ -47,7 +47,6 @@ from worlds.rac3.options.titanium_bolts_options import TitaniumBolts
 
 if TYPE_CHECKING:
     from worlds.rac3.world import RaC3World
-
 
 PROGRESSIVE_WEAPONS = (OptionFilter(ProgressiveWeapons, ProgressiveWeapons.option_disable, operator="ne"),)
 NON_PROGRESSIVE_WEAPONS = (OptionFilter(ProgressiveWeapons, ProgressiveWeapons.option_disable),)
@@ -125,7 +124,10 @@ def has_infobots(count: int) -> Rule["RaC3World"]:
 
 
 def mega_weapon_level(base: str, progressive: str, mega: str, level: int) -> Rule["RaC3World"]:
-    """Return a rule that requires the player to have a certain level of a weapon, either through progressive or mega upgrades."""
+    """
+    Return a rule that requires the player to have a certain level of a weapon, either through progressive or mega
+    upgrades.
+    """
     return (
         Has(progressive, level, options=PROGRESSIVE_WEAPONS)
         | Filtered(Has(mega) & (Has(base) | Has(progressive, 5)), options=NON_PROGRESSIVE_WEAPONS)
@@ -176,7 +178,10 @@ def set_rules(world: "RaC3World") -> None:
     intro_skip_offset = 1 if intro_skip_enabled and multiplier_value >= 4 else 0
 
     def calc_nanotech_requirement(default_infobot_count: int, ngplus_levels: bool = False) -> int:
-        """Calculate the number of infobots required to unlock the Nanotech trophy, based on the multiplier and NG+ settings."""
+        """
+        Calculate the number of infobots required to unlock the Nanotech trophy, based on the multiplier and NG+
+        settings.
+        """
         if ngplus_enabled and not ngplus_levels:
             return 1
         if ngplus_levels:

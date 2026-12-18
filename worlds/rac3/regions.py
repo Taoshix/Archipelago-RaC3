@@ -25,11 +25,9 @@ from worlds.rac3.rac3options import RaC3Options
 if TYPE_CHECKING:
     from worlds.rac3.world import RaC3World
 
-
 EVENT_DATA_BY_REGION: dict[str, list[RAC3EVENTDATA]] = {}
 for event in RAC3_EVENT_DATA_TABLE.values():
     EVENT_DATA_BY_REGION.setdefault(event.REGION, []).append(event)
-
 
 EVERY_SEWER_CRYSTALS: list[str] = [
     RAC3SEWER.TRADE_1,

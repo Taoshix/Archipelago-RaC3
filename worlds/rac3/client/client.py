@@ -186,7 +186,8 @@ class CommandProcessor(ClientCommandProcessor):
         if not self.verify():
             return
         if isinstance(self.ctx, Rac3Context):
-            self.ctx.game_interface.sewer_gravity_boots_enabled = not self.ctx.game_interface.sewer_gravity_boots_enabled
+            self.ctx.game_interface.sewer_gravity_boots_enabled = not (
+                self.ctx.game_interface.sewer_gravity_boots_enabled)
             status = "enabled" if self.ctx.game_interface.sewer_gravity_boots_enabled else "disabled"
             self.ctx.game_interface.enqueue_notification(f"Aquatos Sewers Gravity Boots toggle {status}.", duration=5)
             self.output(f"Aquatos Sewers Gravity Boots toggle {status}.")
@@ -419,7 +420,7 @@ class Rac3Context(CommonContext):
     code_cave_setup: bool = False
     data_package: int = 0
     data_received: bool = False
-    save_data: dict[int, tuple[int, int]]
+    save_data: dict[int, tuple[int, int]] | None = None
     connected_identity: tuple[str, int, int] | None = None  # Archipelago 0.6.8+ sets this on the instance.
     save_file_identity: tuple[str, int, int] | None = None
     last_saved: float = 0.0
@@ -533,7 +534,7 @@ class Rac3Context(CommonContext):
             # async_start(self.send_msgs([ClientMessage.location_scouts(
             #     [Locations.location_table[location].ap_code for location in Locations.location_groups["Purchase"]])]))
 
-        # Stop any other commands if we dont have slot data yet
+        # Stop any other commands if we don't have slot data yet
         if self.slot_data is None:
             return
 
@@ -551,8 +552,7 @@ class Rac3Context(CommonContext):
             server_save = args["keys"][save_key] or {}
             self.save_data = {int(address): (CHECKTYPE(data[0]), data[1]) for address, data in server_save.items()}
             self.data_received = True
-            if (self.is_connected_to_game and not self.main_menu
-                    and self.save_file_identity == self.connected_identity):
+            if self.is_connected_to_game and not self.main_menu and self.save_file_identity == self.connected_identity:
                 if self.save_data:
                     self.game_interface.load_save(self.save_data)
                 self.game_interface.process_offline_fillers(self.data_received)

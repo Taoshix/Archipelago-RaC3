@@ -150,8 +150,10 @@ PATCH_INSTRUCTION_TO_NAME: dict[int, str] = {
     RAC3INSTRUCTION.NATION_TYHRRA_GUISE_PAL: "Annihilation Nation: Skip Tyhrra-Guise reward (PAL)",
     RAC3INSTRUCTION.NATION_TYHRRA_GUISE_JP: "Annihilation Nation: Skip Tyhrra-Guise reward (JP)",
     RAC3INSTRUCTION.NATION_SLEEP_GAS_HEALTH_UPDATE: "Annihilation Nation: 1-HP: Sleep gas health update removal",
-    RAC3INSTRUCTION.NATION_SLEEP_GAS_HEALTH_UPDATE_PAL: "Annihilation Nation: 1-HP: Sleep gas health update removal (PAL)",
-    RAC3INSTRUCTION.NATION_SLEEP_GAS_HEALTH_UPDATE_JP: "Annihilation Nation: 1-HP: Sleep gas health update removal (JP)",
+    RAC3INSTRUCTION.NATION_SLEEP_GAS_HEALTH_UPDATE_PAL:
+        "Annihilation Nation: 1-HP: Sleep gas health update removal (PAL)",
+    RAC3INSTRUCTION.NATION_SLEEP_GAS_HEALTH_UPDATE_JP:
+        "Annihilation Nation: 1-HP: Sleep gas health update removal (JP)",
     RAC3INSTRUCTION.NATION_HEALTH_REFILL: "Annihilation Nation: 1-HP: Health refill removal",
     RAC3INSTRUCTION.NATION_HEALTH_REFILL_PAL: "Annihilation Nation: 1-HP: Health refill removal (PAL)",
     RAC3INSTRUCTION.NATION_HEALTH_REFILL_JP: "Annihilation Nation: 1-HP: Health refill removal (JP)",
@@ -159,8 +161,10 @@ PATCH_INSTRUCTION_TO_NAME: dict[int, str] = {
     RAC3INSTRUCTION.NATION_LEVELUP_HEALING_PAL: "Annihilation Nation: 1-HP: Level up healing removal (PAL)",
     RAC3INSTRUCTION.NATION_LEVELUP_HEALING_JP: "Annihilation Nation: 1-HP: Level up healing removal (JP)",
     RAC3INSTRUCTION.NATION_LEVELUP_MILESTONE_HEALING: "Annihilation Nation: 1-HP: Level up milestone healing removal",
-    RAC3INSTRUCTION.NATION_LEVELUP_MILESTONE_HEALING_PAL: "Annihilation Nation: 1-HP: Level up milestone healing removal (PAL)",
-    RAC3INSTRUCTION.NATION_LEVELUP_MILESTONE_HEALING_JP: "Annihilation Nation: 1-HP: Level up milestone healing removal (JP)",
+    RAC3INSTRUCTION.NATION_LEVELUP_MILESTONE_HEALING_PAL:
+        "Annihilation Nation: 1-HP: Level up milestone healing removal (PAL)",
+    RAC3INSTRUCTION.NATION_LEVELUP_MILESTONE_HEALING_JP:
+        "Annihilation Nation: 1-HP: Level up milestone healing removal (JP)",
     RAC3INSTRUCTION.FLORANA_NO_DAMAGE_HP_NTSC: "Florana: 1-HP: Stay Squeaky Clean health threshold (NTSC)",
     RAC3INSTRUCTION.FLORANA_NO_DAMAGE_HP_PAL: "Florana: 1-HP: Stay Squeaky Clean health threshold (PAL)",
     RAC3INSTRUCTION.FLORANA_NO_DAMAGE_HP_JP: "Florana: 1-HP: Stay Squeaky Clean health threshold (JP)",

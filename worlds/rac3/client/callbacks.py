@@ -1,11 +1,15 @@
 """This module contains functions related to the game client"""
-from asyncio import sleep
+import json
+import re
+from asyncio import sleep, to_thread
 from time import time
 from traceback import format_exc
 from typing import TYPE_CHECKING
+from urllib.request import Request, urlopen
 
-from CommonClient import logger
+from CommonClient import get_ssl_context, logger
 from NetUtils import ClientStatus
+from Utils import Version, async_start, tuplize_version
 from worlds.rac3.client.message import ClientMessage
 from worlds.rac3.client.texthelper import colorize_item_name, get_sent_item_message
 from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE
@@ -37,6 +41,39 @@ if TYPE_CHECKING:
 def _server_connected(ctx: "Context") -> bool:
     return ctx.server is not None and ctx.server.socket.open and ctx.slot is not None and ctx.slot_data is not None
 
+def _release_version(version: str) -> Version:
+    if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
+        raise ValueError(f"Invalid release version: {version!r}")
+    return tuplize_version(version)
+
+
+def _new_update_available() -> str | None:
+    """Return the latest release version if it is newer than the installed version."""
+    request = Request(
+        "https://api.github.com/repos/Taoshix/Archipelago-RaC3/releases/latest",
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "Archipelago-RaC3"},
+    )
+    with urlopen(request, timeout=10, context=get_ssl_context()) as response:
+        release = json.load(response)
+    if not isinstance(release, dict) or not isinstance(release.get("tag_name"), str):
+        raise ValueError("GitHub release response has no valid tag_name")
+    latest = release["tag_name"].removeprefix("v")
+    if _release_version(latest) > _release_version(RAC3OPTION.VERSION_NUMBER):
+        return latest
+    return None
+
+
+async def _check_for_updates() -> None:
+    try:
+        latest = await to_thread(_new_update_available)
+    except (OSError, ValueError) as error:
+        logger.warning(f"Could not check for RaC3 AP updates: {error}")
+        return
+    if latest:
+        logger.info(f"\nA new update is available for the RaC3 Archipelago Randomizer: v{latest}!\n"
+                    "Don't update mid-seed! Versions between the client and the seed must match!\n"
+                    "Please visit the GitHub releases page to download the latest version.\n")
+
 
 async def pcsx2_sync_task(ctx: "Context") -> None:
     """Connects to PCSX2 and loops through update functions until the connection is closed.
@@ -48,6 +85,8 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
                        "There may be bugs present and features that have not been tested fully.\n"
                        "These builds are meant for testing and bug reporting purposes "
                        "and should not be used for normal play!\n")
+    else:
+        async_start(_check_for_updates(), name="RaC3 update check")
     connection_retry_attempts: int = 0
     game_initialized = False
     await sleep(0.25)  # Let the client UI load before attempting to connect to the game

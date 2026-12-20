@@ -4041,15 +4041,18 @@ class Rac3Interface(GameInterface):
         if not max_health or not any(save[address][1] for address in WEAPON_LEVEL_IDS_BY_ADDRESS):
             return None
 
+        if previous_save is None:
+            previous_save = {}
+
         if not save[RAC3STATUS.HEALTH][1]:
-            size, health = previous_save.get(RAC3STATUS.HEALTH, (CHECKTYPE.BYTE, max_health)) if previous_save else {}
+            size, health = previous_save.get(RAC3STATUS.HEALTH, (CHECKTYPE.BYTE, max_health))
             if size != CHECKTYPE.BYTE or not 0 < health <= max_health:
                 health = max_health
             save[RAC3STATUS.HEALTH] = (CHECKTYPE.BYTE, health)
 
         for address, variants in WEAPON_LEVEL_IDS_BY_ADDRESS.items():
             if save[address][1] not in variants:
-                size, level_id = previous_save.get(address, (CHECKTYPE.BYTE, variants[0])) if previous_save else {}
+                size, level_id = previous_save.get(address, (CHECKTYPE.BYTE, variants[0]))
                 if size != CHECKTYPE.BYTE or level_id not in variants:
                     level_id = variants[0]
                 save[address] = (CHECKTYPE.BYTE, level_id)

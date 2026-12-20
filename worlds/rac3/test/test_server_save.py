@@ -39,9 +39,13 @@ class TestServerSave(TestCase):
 
     def test_zero_health_without_valid_previous_health_uses_maximum(self):
         self.memory[RAC3STATUS.HEALTH] = 0
-        for previous in ({}, {RAC3STATUS.HEALTH: (CHECKTYPE.BYTE, 0)}):
-            save = self.game.update_save(previous)
-            if save:
+        for previous in (None, {}, {self.level: (CHECKTYPE.BYTE, 0x27)},
+                         {RAC3STATUS.HEALTH: (CHECKTYPE.BYTE, 0)},
+                         {RAC3STATUS.HEALTH: (CHECKTYPE.BYTE, 51)},
+                         {RAC3STATUS.HEALTH: (CHECKTYPE.INT, 30)}):
+            with self.subTest(previous=previous):
+                save = self.game.update_save(previous)
+                self.assertIsNotNone(save)
                 self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 50))
 
     def test_invalid_level_preserves_previous_variant(self):
@@ -49,15 +53,18 @@ class TestServerSave(TestCase):
         for invalid in (0, 0xFF, 0x77):
             self.memory[self.level] = invalid
             save = self.game.update_save(previous)
-            if save:
-                self.assertEqual(save[self.level], previous[self.level])
-            save = self.game.update_save()
-            if save:
-                self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x27))
+            self.assertIsNotNone(save)
+            self.assertEqual(save[self.level], previous[self.level])
+            for fallback in (None, {}, {RAC3STATUS.HEALTH: (CHECKTYPE.BYTE, 30)},
+                             {self.level: (CHECKTYPE.BYTE, 0x77)}, {self.level: (CHECKTYPE.INT, 0x2B)}):
+                with self.subTest(invalid=invalid, previous=fallback):
+                    save = self.game.update_save(fallback)
+                    self.assertIsNotNone(save)
+                    self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x27))
         self.memory[self.level] = 0x2C
         save = self.game.update_save(previous)
-        if save:
-            self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x2C))
+        self.assertIsNotNone(save)
+        self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x2C))
 
     def test_bad_save_entries_do_not_overwrite_live_values(self):
         self.game.load_save({

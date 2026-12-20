@@ -255,7 +255,10 @@ class Rac3Interface(GameInterface):
     collected_tbolt_locations: set[str] = set()
     clank_disabled: bool = False
     clank_disabled_trap: bool = False
-    active_weapon_trap_statuses: set[int] = set()
+    active_trap_statuses: set[int] = set()
+    pending_trap_statuses: set[int] | None = None
+    invisible_vehicle: int = 0
+    pending_invisible_vehicle: int = 0
     visited_planets: set[str] = set()
     weapon_vendor_items: list[str] = []
     armor_vendor_items: list[str] = []
@@ -282,11 +285,13 @@ class Rac3Interface(GameInterface):
     opened_the_tyhrranoid_doors: bool = False
     opened_the_refractor_doors: bool = False
     opened_live_refractor_door: bool = False
+    pending_refractor_door: bool = False
     turned_the_bolt_cranks: bool = False
     weapon_levels: dict[str, int] = {}
     delayed_weapon_levelups: list[str] = []
     delayed_debt_trap_count: int = 0
     delayed_no_ammo_trap: bool = False
+    pending_no_ammo_trap: bool = False
     arena_controller: int = 0
     cycling_ammo_backup: int | None = 0  # Zero for normal ammo, None while the controller is unavailable.
     stored_fillers: dict[str, int] = {}
@@ -309,6 +314,39 @@ class Rac3Interface(GameInterface):
     #####################
     # Inherit functions #
     #####################
+
+    def discard_pending_writes(self) -> None:
+        """Forget the discarded batch, keeping the effects last applied to the game."""
+        super().discard_pending_writes()
+        self.pending_trap_statuses = None
+        self.pending_invisible_vehicle = 0
+        self.pending_refractor_door = False
+        self.pending_no_ammo_trap = False
+
+    def batch_write(self) -> None:
+        """Only mark trap changes and live door activations as applied after PINE acknowledges them."""
+        try:
+            super().batch_write()
+        except Exception as error:
+            # A lost reply can mean PCSX2 applied the activation. Check both sets on the next cycle.
+            if isinstance(error, (ConnectionError, TimeoutError)) and self.pending_trap_statuses:
+                self.active_trap_statuses = self.active_trap_statuses | self.pending_trap_statuses
+                if self.pending_invisible_vehicle:
+                    self.invisible_vehicle = self.pending_invisible_vehicle
+            self.discard_pending_writes()
+            raise
+
+        if self.pending_trap_statuses is not None:
+            self.active_trap_statuses = self.pending_trap_statuses
+            self.invisible_vehicle = self.pending_invisible_vehicle
+            self.pending_invisible_vehicle = 0
+            self.pending_trap_statuses = None
+        if self.pending_refractor_door:
+            self.opened_live_refractor_door = True
+            self.pending_refractor_door = False
+        if self.pending_no_ammo_trap:
+            self.delayed_no_ammo_trap = False
+            self.pending_no_ammo_trap = False
 
     def _read8(self, address: int, *, should_convert: bool = True) -> int:
         _address = self.address_convert(address) if should_convert else address
@@ -1377,9 +1415,8 @@ class Rac3Interface(GameInterface):
                 if self.vehicle:
                     self.limit_vehicle_health()
             case RAC3ITEM.NO_AMMO_TRAP:
-                if self.cycling_ammo_backup != 0:
-                    self.delayed_no_ammo_trap = True
-                else:
+                self.delayed_no_ammo_trap = True
+                if self.cycling_ammo_backup == 0:
                     self.remove_all_ammo()
             case (RAC3ITEM.LOCK_TRAP | RAC3ITEM.MIRROR_TRAP | RAC3ITEM.BLACK_SCREEN_TRAP |
                   RAC3ITEM.INVISIBLE_TRAP | RAC3ITEM.DISARM_TRAP | RAC3ITEM.WRENCH_ONLY_TRAP):
@@ -3027,83 +3064,67 @@ class Rac3Interface(GameInterface):
             self._write8(addr.UNLOCK_ADDRESS, armor)
             self._write8(RAC3STATUS.HELMET, armor)
 
-    def timer_cycler(self):
-        """Cycle through the timer dictionary, check their duration, and handle their effects"""
-        timers = list(self.timers.items())
-        weapon_trap_statuses = set()
-        for name, _time in timers:
+    def timer_cycler(self) -> None:
+        """Expire each timer once and reconcile the trap flags with the last successful batch."""
+        previous = self.active_trap_statuses
+        previous_vehicle = self.invisible_vehicle
+        if self.pending_trap_statuses is not None:
+            previous = self.pending_trap_statuses
+            previous_vehicle = self.pending_invisible_vehicle
+        statuses = set()
+        now = time.time()
+        for name, expiry in list(self.timers.items()):
             is_jackpot = name.startswith(RAC3ITEM.JACKPOT)
-            _name = RAC3ITEM.JACKPOT if is_jackpot else name
-            if time.time() < _time:
-                if not is_jackpot:
-                    status = item_to_status[name]
-                    if status == RAC3STATUS.BLACK_SCREEN and self._read8(RAC3STATUS.PROGRESSIVE_SCAN):
-                        status = RAC3STATUS.BLACK_SCREEN_PROG_SCAN
-                    match status:
-                        case RAC3STATUS.NO_CLANK:
-                            self.clank_disabled_trap = True
-                            continue
-                        case RAC3STATUS.WRENCH_ONLY | RAC3STATUS.DISARM:
-                            if self.options.progressive_wrench and not self.UnlockItem[RAC3ITEM.PROGRESSIVE_WRENCH]:
-                                status = RAC3STATUS.DISARM
-                            if status == RAC3STATUS.DISARM:
-                                # Don't take ownership of a weapon restriction set by the game.
-                                if self.vehicle or (status not in self.active_weapon_trap_statuses and
-                                                    self._read8(status)):
-                                    continue
-                            weapon_trap_statuses.add(status)
-                            continue
-                        case _:
-                            pass
-                    self._write8(status, status_on_off.get(status, [1])[0])
-
-                    # Make vehicles invisible as well
-                    if self.vehicle and status == RAC3STATUS.INVISIBLE:
-                        flags = self._read32(self.vehicle + 0x34)
-                        self._write32(self.vehicle + 0x34, flags | 0x01)
-            else:
+            if now >= expiry:
                 self.timers.pop(name)
                 if is_jackpot:
                     self.enqueue_notification(
                         f"{RAC3TEXTFORMATSTRING.WHITE}Jackpot x{2 ** self.bolt_and_xp_multiplier_value} "
                         f"{RAC3TEXTFORMATSTRING.NORMAL}effect has worn off.")
+                    self.bolt_and_xp_multiplier_value -= 1
+                    if self.bolt_and_xp_multiplier_value == 0:
+                        self._write8(RAC3STATUS.JACKPOT, 0)
                 else:
                     self.enqueue_notification(
                         f"{name}{RAC3TEXTFORMATSTRING.WHITE} effect has worn off.",
                         RAC3BOXTHEME.WARNING)
-                match _name:
-                    case RAC3ITEM.WRENCH_ONLY_TRAP | RAC3ITEM.DISARM_TRAP:
-                        continue
-                    # Todo: Check for arena mission on LOCK_TRAP
-                    case RAC3ITEM.NO_CLANK_TRAP:
-                        self.clank_disabled_trap = False
-                        continue
-                    case RAC3ITEM.JACKPOT:
-                        self.bolt_and_xp_multiplier_value -= 1
-                        # Clean up the jackpot status if the multiplier is now 0
-                        # Allows x1 mult YAML option to also have jackpot working
-                        if self.bolt_and_xp_multiplier_value == 0:
-                            self._write8(RAC3STATUS.JACKPOT, 0)
-                        continue
-                    case _:
-                        pass
-                status = item_to_status[name]
-                if status == RAC3STATUS.BLACK_SCREEN and self._read8(RAC3STATUS.PROGRESSIVE_SCAN):
-                    status = RAC3STATUS.BLACK_SCREEN_PROG_SCAN
-                self._write8(status, status_on_off.get(status, [0])[1])
+                continue
+            if is_jackpot or name == RAC3ITEM.NO_CLANK_TRAP:
+                continue
 
-                # Make vehicles visible again
-                if self.vehicle and status == RAC3STATUS.INVISIBLE:
-                    flags = self._read32(self.vehicle + 0x34)
-                    self._write32(self.vehicle + 0x34, flags & ~0x01)
+            status = item_to_status[name]
+            if status == RAC3STATUS.BLACK_SCREEN and self._read8(RAC3STATUS.PROGRESSIVE_SCAN):
+                status = RAC3STATUS.BLACK_SCREEN_PROG_SCAN
+            if (status == RAC3STATUS.WRENCH_ONLY and self.options.progressive_wrench
+                    and not self.UnlockItem[RAC3ITEM.PROGRESSIVE_WRENCH]):
+                status = RAC3STATUS.DISARM
+            if status == RAC3STATUS.DISARM and self.vehicle:
+                continue
+            # Only take ownership of an inactive flag. Leave game restrictions such as water alone.
+            on, off = status_on_off[status]
+            current = self._read8(status)
+            if current != off and (status not in previous or current != on):
+                continue
+            statuses.add(status)
 
-        # Receiving the first wrench mid-trap changes the active effect without restarting its timer.
-        for status in self.active_weapon_trap_statuses - weapon_trap_statuses:
+        self.clank_disabled_trap = RAC3ITEM.NO_CLANK_TRAP in self.timers
+        # A retry may find a game-owned value here, e.g. 1 for water instead of 2 for Wrench Only.
+        for status in previous - statuses:
             if self._read8(status) == status_on_off[status][0]:
                 self._write8(status, status_on_off[status][1])
-        for status in weapon_trap_statuses:
+        for status in statuses:
             self._write8(status, status_on_off[status][0])
-        self.active_weapon_trap_statuses = weapon_trap_statuses
+
+        self.pending_invisible_vehicle = 0
+        if self.vehicle and (RAC3STATUS.INVISIBLE in statuses or self.vehicle == previous_vehicle):
+            flags = self._read32(self.vehicle + 0x34)
+            if RAC3STATUS.INVISIBLE in statuses:
+                if self.vehicle == previous_vehicle or not flags & 0x01:
+                    self._write32(self.vehicle + 0x34, flags | 0x01)
+                    self.pending_invisible_vehicle = self.vehicle
+            else:
+                self._write32(self.vehicle + 0x34, flags & ~0x01)
+        self.pending_trap_statuses = statuses
 
     def get_weapon_level_cap(self, weapon_name: str, progressive: bool) -> int:
         """Get the highest level allowed by the received weapon and Mega upgrade items."""
@@ -3569,13 +3590,14 @@ class Rac3Interface(GameInterface):
             if self.UnlockItem[name]:
                 self._write32(weapon.AMMO_ADDRESS, 0)
         self._write8(RAC3STATUS.QWARK_AMMO, 0)
+        self.pending_no_ammo_trap = True
 
     def process_delayed_things_cycler(self):
         """Process delayed things such as debt traps"""
-        if (self.delayed_no_ammo_trap and self.cycling_ammo_backup == 0 and not self.between_planets
+        if (self.delayed_no_ammo_trap and not self.pending_no_ammo_trap
+                and self.cycling_ammo_backup == 0 and not self.between_planets
                 and not self.is_reloading and self.game_state_value != RAC3GAMESTATE.PLANET_CHANGE):
             self.remove_all_ammo()
-            self.delayed_no_ammo_trap = False
 
         if not self.near_pda_vendor():
             for _ in range(self.delayed_debt_trap_count):
@@ -3802,7 +3824,7 @@ class Rac3Interface(GameInterface):
         # The door checks the activation bit on every linked laser receiver.
         for receiver_addr in receiver_addresses:
             self._write_bits((receiver_addr + 0xBE, 2), should_convert=False)
-        self.opened_live_refractor_door = True
+        self.pending_refractor_door = True
 
     def puzzle_cycler(self, item: str | None, option: str, check: str, planets: list[str], table: dict[tuple[int, int],
     str], already: bool | None = False):

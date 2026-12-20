@@ -3470,6 +3470,13 @@ class Rac3Interface(GameInterface):
         return [instruction for instruction, planet in PATCH_INSTRUCTION_TO_PLANET.items() if
                 planet == self.planet and self.current_game in PATCH_INSTRUCTION_TO_GAME_IDS[instruction]]
 
+    def read_patch_instructions(self, address: int) -> int | bytes:
+        """Read the entire block so a partial match cannot trigger a patch."""
+        original = ORIGINAL_INSTRUCTIONS[address]
+        if isinstance(original, bytes):
+            return self._read_bytes(address, len(original))
+        return self._read32(address)
+
     def safe_patch_instruction(self, instruction_address: int, restore: bool = False):
         """Safely apply or restore an instruction patch if current opcode matches the expected source opcode."""
         original = ORIGINAL_INSTRUCTIONS.get(instruction_address)
@@ -3480,10 +3487,15 @@ class Rac3Interface(GameInterface):
         # Determine source and target opcodes based on whether we are restoring or patching
         source = patched if restore else original
         target = original if restore else patched
-        current = self._read32(instruction_address)
+        current = self.read_patch_instructions(instruction_address)
         if current == source:
             logger.debug(f"Wrote new patch to {PATCH_INSTRUCTION_TO_NAME[instruction_address]}")
-            self._write32(instruction_address, target)
+            if isinstance(target, bytes):
+                # Multi-instruction patch
+                self._write_bytes(instruction_address, target)
+            else:
+                # Single instruction patch
+                self._write32(instruction_address, target)
 
     def overflow_fix(self):
         """Detect any integer overflows and reset the value"""
@@ -4175,13 +4187,13 @@ class Rac3Interface(GameInterface):
         """Return a list of active patch addresses based on the current planet."""
         return [
             instruction for instruction in self.get_planet_patch_instructions()
-            if self._read32(instruction) == PATCHED_INSTRUCTIONS[instruction]]
+            if self.read_patch_instructions(instruction) == PATCHED_INSTRUCTIONS[instruction]]
 
     def get_failed_patches(self) -> list[int]:
         """Return patch addresses whose opcode is neither the original nor patched value."""
         return [
             instruction for instruction in self.get_planet_patch_instructions()
-            if self._read32(instruction) not in {
+            if self.read_patch_instructions(instruction) not in {
                 ORIGINAL_INSTRUCTIONS[instruction],
                 PATCHED_INSTRUCTIONS[instruction],
             }]

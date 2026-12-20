@@ -1418,26 +1418,47 @@ class Rac3Interface(GameInterface):
             if add_to_quick_select:
                 self.fill_quick_select((item_code,))
 
+    def read_weapon_level_table(self) -> dict[int, int]:
+        """Read live IDs without pending writes. An empty result indicates an uninitialized table."""
+        addresses = list(WEAPON_LEVEL_IDS_BY_ADDRESS)
+        levels = dict(zip(addresses, self._read8_batch(addresses), strict=True))
+        if not any(levels[address] in variants for address, variants in WEAPON_LEVEL_IDS_BY_ADDRESS.items()):
+            return {}
+        return levels
+
+    def read_weapon_level(self, weapon_name: str, level_cap: int) -> int:
+        """Recover an invalid level ID using the last tracked level allowed for this weapon."""
+        address = non_prog_weapon_data[weapon_name].LEVEL_ADDRESS
+        current_id = self._read8(address)
+        variants = UPGRADE_DICT[weapon_name]
+        if current_id in variants:
+            return variants.index(current_id) + 1
+
+        level = min(self.weapon_levels.get(weapon_name, 1), level_cap)
+        logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. "
+                       f"Restoring to level {level}.")
+        self._write8(address, variants[level - 1])
+        return level
+
     def get_valid_weapon_level_ups(self) -> list[str]:
         """Returns a list of valid weapons that can be leveled up from an xp reward, used for notifications"""
         valid_weapons = []
         progressive = bool(self.options.progressive_weapons)
-        for weapon_name, weapon_data in non_prog_weapon_data.items():
-            if self.UnlockItem[weapon_name]:
-                level = max(
-                    RAC3_ITEM_DATA_TABLE[ITEM_NAME_FROM_ID[self._read8(weapon_data.LEVEL_ADDRESS)]].LEVEL,
-                    self.weapon_levels.get(weapon_name, 1))
-                if level != 5 and level < self.get_weapon_level_cap(weapon_name, progressive):
+        for weapon_name in non_prog_weapon_data:
+            level_cap = self.get_weapon_level_cap(weapon_name, progressive)
+            if level_cap:
+                level = max(self.read_weapon_level(weapon_name, level_cap), self.weapon_levels.get(weapon_name, 1))
+                if level != 5 and level < level_cap:
                     valid_weapons.append(weapon_name)
         return valid_weapons
 
-    def weapon_level_up(self, weapon_name: str):
+    def weapon_level_up(self, weapon_name: str) -> None:
         """Level up a weapon from xp reward"""
         weapon_data = non_prog_weapon_data[weapon_name]
-        current_id = self._read8(weapon_data.LEVEL_ADDRESS)
-        current_name = ITEM_NAME_FROM_ID[current_id]
-        current_level = max(RAC3_ITEM_DATA_TABLE[current_name].LEVEL, self.weapon_levels.get(weapon_name, 1))
         level_cap = self.get_weapon_level_cap(weapon_name, bool(self.options.progressive_weapons))
+        if not level_cap:
+            return
+        current_level = max(self.read_weapon_level(weapon_name, level_cap), self.weapon_levels.get(weapon_name, 1))
         if current_level != 5 and current_level < level_cap:
             target_level = current_level + 1
             target_id = UPGRADE_DICT[weapon_name][target_level - 1]
@@ -3173,14 +3194,7 @@ class Rac3Interface(GameInterface):
                 if not target_level:
                     continue
                 prev_saved = min(self.weapon_levels.get(weapon_name, 1), target_level)
-                current_id = self._read8(weapon_data.LEVEL_ADDRESS)
-                if current_id not in ITEM_NAME_FROM_ID:
-                    # Recover the last tracked level without granting unearned upgrades.
-                    current_id = UPGRADE_DICT[weapon_name][prev_saved - 1]
-                    self._write8(weapon_data.LEVEL_ADDRESS, current_id)
-                    logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. "
-                                   f"Restoring to last tracked level {prev_saved}.")
-                current_level = RAC3_ITEM_DATA_TABLE[ITEM_NAME_FROM_ID[current_id]].LEVEL
+                current_level = self.read_weapon_level(weapon_name, target_level)
                 self.weapon_levels[weapon_name] = prev_saved
                 if prev_saved < current_level <= target_level:
                     self.weapon_levels[weapon_name] = current_level
@@ -3241,23 +3255,12 @@ class Rac3Interface(GameInterface):
                         self.weapon_level_up(weapon_name)
                 self.delayed_weapon_levelups = []
             for weapon_name, weapon_data in non_prog_weapon_data.items():
-                if not self.UnlockItem[weapon_name]:
+                cap = self.get_weapon_level_cap(weapon_name, False)
+                if not cap:
                     continue
-                current_id = self._read8(weapon_data.LEVEL_ADDRESS)
-                current_name = ITEM_NAME_FROM_ID.get(current_id)
-                if current_name is None or current_id not in UPGRADE_DICT[weapon_name]:
-                    logger.warning(f"Invalid weapon level ID {hex(current_id)} detected for {weapon_name}. Restoring.")
-                    current_id = UPGRADE_DICT.get(weapon_name, [0])[0]
-                    current_name = ITEM_NAME_FROM_ID.get(current_id)
-                    if current_id:
-                        self._write8(weapon_data.LEVEL_ADDRESS, current_id)
-                    if current_name is None:
-                        logger.warning(f"Restore failed, abandoning weapon levelling for {weapon_name}, report to devs")
-                        continue
-                current_level = RAC3_ITEM_DATA_TABLE[current_name].LEVEL if current_name else 0
+                current_level = self.read_weapon_level(weapon_name, cap)
                 prev_saved = self.weapon_levels.get(weapon_name, 1)
                 if weapon_name in MEGA_WEAPON_UPGRADES:
-                    cap = self.get_weapon_level_cap(weapon_name, False)
                     prev_saved = min(prev_saved, cap)
                     if current_level > cap:
                         current_level = cap
@@ -4112,7 +4115,8 @@ class Rac3Interface(GameInterface):
         for data in SAVE_DATA:
             match data.TYPE:
                 case CHECKTYPE.BYTE:
-                    save[data.ADDRESS] = (data.TYPE, self._read8(data.ADDRESS))
+                    if data.ADDRESS not in WEAPON_LEVEL_IDS_BY_ADDRESS:
+                        save[data.ADDRESS] = (data.TYPE, self._read8(data.ADDRESS))
                 case CHECKTYPE.SHORT:
                     save[data.ADDRESS] = (data.TYPE, self._read16(data.ADDRESS))
                 case CHECKTYPE.INT:
@@ -4129,9 +4133,14 @@ class Rac3Interface(GameInterface):
             if self.cycling_ammo_backup != backup:
                 return None
 
-        # A reset can clear campaign memory before the client detects the main menu.
+        # A reset during the update must not be hidden by queued weapon repairs or upgrades.
         max_health = save[RAC3STATUS.MAX_HEALTH][1]
-        if not max_health or not any(save[address][1] for address in WEAPON_LEVEL_IDS_BY_ADDRESS):
+        live_levels = self.read_weapon_level_table()
+        if not live_levels:
+            # Flushing a queued repair would make the cleared table look valid on the next update.
+            self.discard_pending_writes()
+            return None
+        if not max_health:
             return None
 
         if previous_save is None:
@@ -4144,11 +4153,13 @@ class Rac3Interface(GameInterface):
             save[RAC3STATUS.HEALTH] = (CHECKTYPE.BYTE, health)
 
         for address, variants in WEAPON_LEVEL_IDS_BY_ADDRESS.items():
-            if save[address][1] not in variants:
+            key = (self.address_convert(address), self.DataType.INT8)
+            level_id = self.write_batcher.get(key, live_levels[address])
+            if level_id not in variants:
                 size, level_id = previous_save.get(address, (CHECKTYPE.BYTE, variants[0]))
                 if size != CHECKTYPE.BYTE or level_id not in variants:
                     level_id = variants[0]
-                save[address] = (CHECKTYPE.BYTE, level_id)
+            save[address] = (CHECKTYPE.BYTE, level_id)
 
         save.update({address: (CHECKTYPE.INT, item_id)
                      for address, item_id in zip(QUICK_SELECT_ADDRESSES, self.read_quick_select())})

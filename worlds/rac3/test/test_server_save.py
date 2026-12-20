@@ -22,6 +22,7 @@ class TestServerSave(TestCase):
         self.memory[RAC3STATUS.MAX_HEALTH] = 50
         self.memory[RAC3STATUS.HEALTH] = 30
         self.game.pypine.read_int8.side_effect = lambda address: self.memory.get(address, 0)
+        self.game.pypine.batch_read_int8.side_effect = lambda addresses: [self.memory.get(a, 0) for a in addresses]
         self.level = non_prog_weapon_data[RAC3ITEM.SHOCK_BLASTER].LEVEL_ADDRESS
 
     def test_deathlink_does_not_save_pending_death(self):
@@ -81,3 +82,23 @@ class TestServerSave(TestCase):
         self.memory.clear()
         self.memory[RAC3STATUS.MAX_HEALTH] = 50
         self.assertIsNone(self.game.update_save({}))
+
+    def test_queued_level_does_not_hide_reset(self):
+        previous = self.game.update_save()
+        for weapon in non_prog_weapon_data.values():
+            self.memory[weapon.LEVEL_ADDRESS] = 0
+        self.game._write8(self.level, 0x27)
+        self.assertIsNone(self.game.update_save(previous))
+        self.assertFalse(self.game.write_batcher)
+
+    def test_cycler_preserves_tracked_level_in_save(self):
+        self.game.options = SimpleNamespace(progressive_weapons=0, weapon_level_locations=False, ngplus_items=False)
+        self.game.UnlockItem = dict.fromkeys(non_prog_weapon_data, 0)
+        self.game.UnlockItem[RAC3ITEM.SHOCK_BLASTER] = 1
+        self.game.weapon_levels = {RAC3ITEM.SHOCK_BLASTER: 4}
+        self.memory[self.level] = 0x2A
+        previous = self.game.update_save()
+        self.memory[self.level] = 0
+        self.game.weapon_exp_cycler()
+        self.assertEqual(self.game._read8(self.level), 0x2A)
+        self.assertEqual(self.game.update_save(previous)[self.level], (CHECKTYPE.BYTE, 0x2A))

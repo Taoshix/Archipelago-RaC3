@@ -182,6 +182,10 @@ async def _handle_game_ready(ctx: "Context") -> None:
             await sleep(2)
             return
 
+        # PCSX2 can clear the weapon table before the game switches to the main menu.
+        if not ctx.game_interface.read_weapon_level_table():
+            return
+
         if ctx.main_menu:
             # A level ID can be set while the frontend is still loading the campaign overlay.
             if not ctx.data_received or not ctx.game_interface.is_campaign_level_ready():

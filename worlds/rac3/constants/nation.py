@@ -1,13 +1,46 @@
-"""Challenge menu patch memory regions and row masks for Annihilation Nation."""
+"""Challenge menu patches and cycling weapon ammo for Annihilation Nation."""
 
 from dataclasses import dataclass
 from struct import pack
 
+from worlds.rac3.constants.data.item import non_prog_weapon_data
 from worlds.rac3.constants.instruction import RAC3INSTRUCTION
+from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.version import RAC3VERSION
 
 NATION_1_CHALLENGE_MASK = 0x00007FF3  # Heat Street, Practice, and rows 0x04-0x0E
 NATION_2_CHALLENGE_MASK = 0x7FFF800C  # BBQ Boulevard, Scorpio, and rows 0x0F-0x1E
+
+
+ARENA_CONTROLLER_UID = 0x96
+ARENA_CONTROLLER_CLASS = 0x19D8
+CYCLING_AMMO_ACTIVE = 0xBF  # Arena controller pVars. Set after backing up ammo, cleared after restoring it.
+CYCLING_AMMO_BACKUP = {
+    RAC3VERSION.US_ID: 0x001E0CD0,
+    RAC3VERSION.US_GH_ID: 0x001E0CD0,
+    RAC3VERSION.EU_ID: 0x001E0CD0,
+    RAC3VERSION.JP_ID: 0x001EA070,
+}
+
+# The arena backs up 16 ammo counts in rotation table order, not weapon ID order.
+CYCLING_AMMO_OFFSETS = {
+    non_prog_weapon_data[RAC3ITEM.SHOCK_BLASTER].AMMO_ADDRESS: 0x00,
+    non_prog_weapon_data[RAC3ITEM.NITRO_LAUNCHER].AMMO_ADDRESS: 0x04,
+    non_prog_weapon_data[RAC3ITEM.N60_STORM].AMMO_ADDRESS: 0x08,
+    non_prog_weapon_data[RAC3ITEM.PLASMA_WHIP].AMMO_ADDRESS: 0x0C,
+    non_prog_weapon_data[RAC3ITEM.INFECTOR].AMMO_ADDRESS: 0x10,
+    non_prog_weapon_data[RAC3ITEM.SPITTING_HYDRA].AMMO_ADDRESS: 0x14,
+    non_prog_weapon_data[RAC3ITEM.AGENTS_OF_DOOM].AMMO_ADDRESS: 0x18,
+    non_prog_weapon_data[RAC3ITEM.FLUX_RIFLE].AMMO_ADDRESS: 0x1C,
+    non_prog_weapon_data[RAC3ITEM.ANNIHILATOR].AMMO_ADDRESS: 0x20,
+    non_prog_weapon_data[RAC3ITEM.DISC_BLADE].AMMO_ADDRESS: 0x24,
+    non_prog_weapon_data[RAC3ITEM.RIFT_INDUCER].AMMO_ADDRESS: 0x28,
+    non_prog_weapon_data[RAC3ITEM.RY3N0].AMMO_ADDRESS: 0x2C,
+    non_prog_weapon_data[RAC3ITEM.LAVA_GUN].AMMO_ADDRESS: 0x30,
+    non_prog_weapon_data[RAC3ITEM.PLASMA_COIL].AMMO_ADDRESS: 0x34,
+    non_prog_weapon_data[RAC3ITEM.BOUNCER].AMMO_ADDRESS: 0x38,
+    non_prog_weapon_data[RAC3ITEM.MINI_TURRET].AMMO_ADDRESS: 0x3C,
+}
 
 
 @dataclass(frozen=True)

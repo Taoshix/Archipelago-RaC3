@@ -75,7 +75,9 @@ from worlds.rac3.constants.messages.text_format import CLASSIFICATION_TO_COLOR, 
 from worlds.rac3.constants.messages.text_strings import RAC3TEXTFORMATSTRING
 from worlds.rac3.constants.moby_flag import (BOLT_CRANK_TO_REGION, HACKER_PUZZLE_TO_DOOR_IDS, HACKER_PUZZLE_TO_REGION,
                                              REFRACTOR_PUZZLE_TO_REGION, TYHRRANOID_PUZZLE_TO_REGION)
-from worlds.rac3.constants.nation import NATION_1_CHALLENGE_MASK, NATION_2_CHALLENGE_MASK, NATION_MENU_PATCHES
+from worlds.rac3.constants.nation import (ARENA_CONTROLLER_CLASS, ARENA_CONTROLLER_UID, CYCLING_AMMO_ACTIVE,
+                                          CYCLING_AMMO_BACKUP, CYCLING_AMMO_OFFSETS, NATION_1_CHALLENGE_MASK,
+                                          NATION_2_CHALLENGE_MASK, NATION_MENU_PATCHES)
 from worlds.rac3.constants.options import RAC3OPTION
 from worlds.rac3.constants.player_action import PLAYER_ACTION_NAMES, RAC3PLAYERACTION
 from worlds.rac3.constants.player_type import ONE_HP_CHALLENGE_CHARACTERS, PLAYER_TYPE_TO_NAME, RAC3PLAYERTYPE
@@ -284,6 +286,9 @@ class Rac3Interface(GameInterface):
     weapon_levels: dict[str, int] = {}
     delayed_weapon_levelups: list[str] = []
     delayed_debt_trap_count: int = 0
+    delayed_no_ammo_trap: bool = False
+    arena_controller: int = 0
+    cycling_ammo_backup: int | None = 0  # Zero for normal ammo, None while the controller is unavailable.
     stored_fillers: dict[str, int] = {}
     initial_fillers: dict[str, int] = {}
     last_hovered_weapon: str = ""
@@ -588,6 +593,9 @@ class Rac3Interface(GameInterface):
         self.end_game = False
         self.weapon_levels = dict.fromkeys(non_prog_weapon_data, 1)
         self.last_hovered_weapon = ""
+        self.delayed_no_ammo_trap = False
+        self.arena_controller = 0
+        self.cycling_ammo_backup = 0
         self.checked_locations.clear()
         self.collected_tbolt_locations.clear()
         self.visited_planets.clear()
@@ -595,6 +603,7 @@ class Rac3Interface(GameInterface):
     def reset_file(self, server_locations: Iterable[int]):
         """Remove all items and progress on the current file, ready to be set based on current slot progress"""
         self.reset_tracked_progress()
+        self.check_cycling_weapons(loading_save=True)
         self.remove_all_items()
         self.undo_collections(server_locations)
 
@@ -696,20 +705,21 @@ class Rac3Interface(GameInterface):
     def load_save(self, load: dict[int, tuple[int, int]] | None):
         """Set the player's current values based on the server's save-data"""
         logger.debug(f"Save data: {load}")
+        if not load:
+            return
+        self.check_cycling_weapons(loading_save=True)
         defaults: dict[int, tuple[int, int]] = {data.ADDRESS: (data.TYPE, data.VALUE) for data in SAVE_DATA}
         logger.debug(f"Default values: {defaults}")
-        if load:
-            save = load
-        else:
-            save = defaults
-        for address, data in save.items():
-            # Skip writing default values or lingering dev testing values saved on the server
+        for address, data in load.items():
             default = defaults.get(address)
-            if default is None or data == default:
-                continue
-
             size, value = data
-            if size != default[0]:
+            if default is None or size != default[0]:
+                continue
+            # A saved full magazine still needs to replace the arena's backed up ammo on reconnect.
+            if address in CYCLING_AMMO_OFFSETS and self.cycling_ammo_backup != 0:
+                self.write_weapon_ammo(address, value)
+                continue
+            if data == default:
                 continue
             if address in [RAC3STATUS.HEALTH, RAC3STATUS.MAX_HEALTH] and not 0 < value <= 0xFF:
                 continue
@@ -890,6 +900,7 @@ class Rac3Interface(GameInterface):
             self.holo_door = 0
         self.pause_check()
         self.check_klunk_fight()
+        self.check_cycling_weapons()
         if (self.new_planet or self.between_planets or self.is_reloading
             or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE):
             self.invalidate_string_table_cache()
@@ -900,6 +911,51 @@ class Rac3Interface(GameInterface):
         self.determine_armor_vendor_items()
         self.vehicle_check()
         self.check_latches()
+
+    def check_cycling_weapons(self, loading_save: bool = False) -> None:
+        """Find the player's real ammo while the arena lends out temporary ammo."""
+        # Game READY replays inventory and loads the server save before the first early_update.
+        planet = PLANET_NAME_FROM_ID.get(self._read8(RAC3STATUS.PLANET)) if loading_save else self.planet
+        if planet != RAC3REGION.ANNIHILATION_NATION:
+            self.arena_controller = 0
+            self.cycling_ammo_backup = 0
+            return
+
+        self.cycling_ammo_backup = None
+        if loading_save:
+            self.ratchet_moby = self._read32(RAC3STATUS.RATCHET_MOBY_POINTER)
+            self.arena_controller = 0
+        elif self.between_planets or self.is_reloading or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE:
+            self.arena_controller = 0
+            return
+
+        if not self.arena_controller:
+            self.arena_controller = self.find_moby_by_id_iteration(ARENA_CONTROLLER_UID)
+        if not self.arena_controller:
+            return
+
+        addr = self.arena_controller
+        pvars, moby_class, uid = self._read32_batch([addr + 0x68, addr + 0xA8, addr + 0xB0])
+        # Class and UID occupy the upper halves of these words at +0xAA and +0xB2.
+        # Maybe change this to a read16 rather than shifting the read32? Batching really does this to people
+        moby_class >>= 16
+        uid >>= 16
+        if (moby_class != ARENA_CONTROLLER_CLASS or uid != ARENA_CONTROLLER_UID
+                or not 0 < pvars < 0x02000000 - CYCLING_AMMO_ACTIVE):
+            self.arena_controller = 0
+            return
+        active = self._read8(pvars + CYCLING_AMMO_ACTIVE, should_convert=False)
+        if active == 1:
+            self.cycling_ammo_backup = CYCLING_AMMO_BACKUP.get(self.current_game)
+        elif active == 0:
+            self.cycling_ammo_backup = 0
+
+    def write_weapon_ammo(self, address: int, value: int) -> None:
+        """Keep weapon grants and save restores out of the arena's temporary ammo."""
+        if address not in CYCLING_AMMO_OFFSETS or self.cycling_ammo_backup == 0:
+            self._write32(address, value)
+        elif self.cycling_ammo_backup:
+            self._write32(self.cycling_ammo_backup + CYCLING_AMMO_OFFSETS[address], value, should_convert=False)
 
     def check_klunk_fight(self) -> None:
         """Check the live controller because the taxi shortcut also sets the Klunk fight start flag."""
@@ -1321,10 +1377,10 @@ class Rac3Interface(GameInterface):
                 if self.vehicle:
                     self.limit_vehicle_health()
             case RAC3ITEM.NO_AMMO_TRAP:
-                for weapon_name in non_prog_weapon_data.keys():
-                    if self.UnlockItem[weapon_name]:
-                        self._write32(non_prog_weapon_data[weapon_name].AMMO_ADDRESS, 0)
-                self._write8(RAC3STATUS.QWARK_AMMO, 0)
+                if self.cycling_ammo_backup != 0:
+                    self.delayed_no_ammo_trap = True
+                else:
+                    self.remove_all_ammo()
             case (RAC3ITEM.LOCK_TRAP | RAC3ITEM.MIRROR_TRAP | RAC3ITEM.BLACK_SCREEN_TRAP |
                   RAC3ITEM.INVISIBLE_TRAP | RAC3ITEM.DISARM_TRAP | RAC3ITEM.WRENCH_ONLY_TRAP):
                 if self.timers.get(name, False):
@@ -1356,7 +1412,7 @@ class Rac3Interface(GameInterface):
                 self._write8(RAC3STATUS.WRENCH_REPLACEMENT_CHEAT, 1)
         if name in non_prog_weapon_data.keys():
             if non_prog_weapon_data[name].AMMO:
-                self._write32(non_prog_weapon_data[name].AMMO_ADDRESS, non_prog_weapon_data[name].AMMO)
+                self.write_weapon_ammo(non_prog_weapon_data[name].AMMO_ADDRESS, non_prog_weapon_data[name].AMMO)
         if name in quick_selectable_data and self.UnlockItem[name] == 1:
             self.update_equip(name)
             if add_to_quick_select:
@@ -1391,7 +1447,7 @@ class Rac3Interface(GameInterface):
             self._write32(weapon_data.XP_ADDRESS, target_xp)
             self._write8(weapon_data.LEVEL_ADDRESS, target_id)
             if target_ammo:
-                self._write32(weapon_data.AMMO_ADDRESS, target_ammo)
+                self.write_weapon_ammo(weapon_data.AMMO_ADDRESS, target_ammo)
 
     @deprecated("Unused")
     def weapon_level_from_xp(self, weapon_name: str) -> int:
@@ -2808,7 +2864,7 @@ class Rac3Interface(GameInterface):
             else:
                 # Prevent the player from using locked weapons and levelling them to accidentally break vendors
                 self._write8(unlock_addr, 0)
-                self._write32(ammo_addr, 0)
+                self.write_weapon_ammo(ammo_addr, 0)
 
         if self.equipped_item > 1 and self.UnlockItem[ITEM_NAME_FROM_ID[self.equipped_item]] == 0:
             if self.last_used_1 == 0:
@@ -3060,7 +3116,7 @@ class Rac3Interface(GameInterface):
             self._write8(data.LEVEL_ADDRESS, v6)
             ammo = RAC3_ITEM_DATA_TABLE[ITEM_NAME_FROM_ID[v6]].AMMO
             if ammo:
-                self._write32(data.AMMO_ADDRESS, ammo)
+                self.write_weapon_ammo(data.AMMO_ADDRESS, ammo)
             self.weapon_levels[weapon] = 6
             upgraded.add(weapon)
         return upgraded
@@ -3504,8 +3560,20 @@ class Rac3Interface(GameInterface):
             self.enqueue_notification("Negative Nanotech EXP detected! Resetting EXP to 0", RAC3BOXTHEME.WARNING)
         # If other stuff needs overflow fixing, add here
 
+    def remove_all_ammo(self) -> None:
+        """Apply the No Ammo Trap once the player is using their own ammo."""
+        for name, weapon in non_prog_weapon_data.items():
+            if self.UnlockItem[name]:
+                self._write32(weapon.AMMO_ADDRESS, 0)
+        self._write8(RAC3STATUS.QWARK_AMMO, 0)
+
     def process_delayed_things_cycler(self):
         """Process delayed things such as debt traps"""
+        if (self.delayed_no_ammo_trap and self.cycling_ammo_backup == 0 and not self.between_planets
+                and not self.is_reloading and self.game_state_value != RAC3GAMESTATE.PLANET_CHANGE):
+            self.remove_all_ammo()
+            self.delayed_no_ammo_trap = False
+
         if not self.near_pda_vendor():
             for _ in range(self.delayed_debt_trap_count):
                 bolts = self._read32(RAC3STATUS.BOLTS)
@@ -4038,6 +4106,8 @@ class Rac3Interface(GameInterface):
 
     def update_save(self, previous_save: dict[int, tuple[int, int]] | None = None) -> dict[int, tuple[int, int]] | None:
         """Build a server side save, keeping valid values across deaths and transient invalid reads."""
+        if self.cycling_ammo_backup is None:
+            return None
         save: dict[int, tuple[int, int]] = {}
         for data in SAVE_DATA:
             match data.TYPE:
@@ -4046,7 +4116,18 @@ class Rac3Interface(GameInterface):
                 case CHECKTYPE.SHORT:
                     save[data.ADDRESS] = (data.TYPE, self._read16(data.ADDRESS))
                 case CHECKTYPE.INT:
-                    save[data.ADDRESS] = (data.TYPE, self._read32(data.ADDRESS))
+                    if self.cycling_ammo_backup and data.ADDRESS in CYCLING_AMMO_OFFSETS:
+                        address = self.cycling_ammo_backup + CYCLING_AMMO_OFFSETS[data.ADDRESS]
+                        save[data.ADDRESS] = (data.TYPE, self._read32(address, should_convert=False))
+                    else:
+                        save[data.ADDRESS] = (data.TYPE, self._read32(data.ADDRESS))
+
+        # A round can start or end while the client is reading the inventory.
+        if self.planet == RAC3REGION.ANNIHILATION_NATION:
+            backup = self.cycling_ammo_backup
+            self.check_cycling_weapons()
+            if self.cycling_ammo_backup != backup:
+                return None
 
         # A reset can clear campaign memory before the client detects the main menu.
         max_health = save[RAC3STATUS.MAX_HEALTH][1]

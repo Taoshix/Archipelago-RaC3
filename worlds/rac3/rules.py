@@ -8,10 +8,10 @@ from rule_builder.field_resolvers import FromOption
 from rule_builder.options import OptionFilter
 from rule_builder.rules import (And, CanReachLocation, CanReachRegion, Filtered, Has, HasAll, HasAllCounts, HasAny,
                                 HasFromList, HasFromListUnique, Or, Rule, True_)
-from worlds.rac3.constants.data.item import infobot_data
+from worlds.rac3.constants.data.item import infobot_data, NAME_TO_PROG_DICT
 from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET
 from worlds.rac3.constants.event import RAC3EVENT
-from worlds.rac3.constants.items import RAC3ITEM
+from worlds.rac3.constants.items import MEGA_WEAPON_UPGRADES, RAC3ITEM
 from worlds.rac3.constants.locations.general import RAC3LOCATION, RANGER_MISSION_CHAINS
 from worlds.rac3.constants.locations.nanotech import RAC3NANOTECH
 from worlds.rac3.constants.locations.sewers import RAC3SEWER
@@ -251,6 +251,12 @@ def set_rules(world: "RaC3World") -> None:
     progressive_requirement = mega_level if ngplus_enabled else 1
     planets = get_goal_planet_events(world.options.arena.value, world.options.rangers.value)
 
+    def challenge_weapon(base: str) -> Rule["RaC3World"]:
+        progressive = NAME_TO_PROG_DICT[base]
+        if ngplus_enabled and world.options.ngplus_items.value:
+            return mega_weapon_level(base, progressive, MEGA_WEAPON_UPGRADES[base], mega_level)
+        return Or(Has(base), Has(progressive, progressive_requirement))
+
     wrench = Has(RAC3ITEM.PROGRESSIVE_WRENCH, options=PROGRESSIVE_WRENCH, filtered_resolution=True)
     mega_wrench = Has(
         RAC3ITEM.PROGRESSIVE_WRENCH, mega_level, options=PROGRESSIVE_WRENCH, filtered_resolution=True,
@@ -389,7 +395,7 @@ def set_rules(world: "RaC3World") -> None:
         # RAC3LOCATION.PHOENIX_VR_HOT_STEPPER
         # RAC3LOCATION.PHOENIX_VR_90_SECOND
         RAC3LOCATION.PHOENIX_VR_SHOCKER:
-            Or(Has(RAC3ITEM.SHOCK_BLASTER), Has(RAC3ITEM.PROGRESSIVE_SHOCK_BLASTER, progressive_requirement)),
+            challenge_weapon(RAC3ITEM.SHOCK_BLASTER),
         RAC3LOCATION.PHOENIX_VR_WRENCH: vr_wrench,
         RAC3TBOLT.PHOENIX_VR_NERVES: CanReachLocation(RAC3LOCATION.PHOENIX_VR_NERVES),
         # RAC3LOCATION.PHOENIX_VR_NERVES
@@ -509,12 +515,12 @@ def set_rules(world: "RaC3World") -> None:
         RAC3LOCATION.NATION_CHAMPIONSHIP_BOUT: Has(RAC3ITEM.ANNIHILATION_NATION_1),
         RAC3LOCATION.NATION_WHIP_IT_GOOD:
             And(
-                Or(Has(RAC3ITEM.PLASMA_WHIP), Has(RAC3ITEM.PROGRESSIVE_PLASMA_WHIP, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.PLASMA_WHIP),
                 Has(RAC3ITEM.ANNIHILATION_NATION_1),
             ),
         RAC3LOCATION.NATION_HYDRA_N_SEEK:
             And(
-                Or(Has(RAC3ITEM.SPITTING_HYDRA), Has(RAC3ITEM.PROGRESSIVE_SPITTING_HYDRA, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.SPITTING_HYDRA),
                 Has(RAC3ITEM.ANNIHILATION_NATION_1),
             ),
 
@@ -528,7 +534,7 @@ def set_rules(world: "RaC3World") -> None:
         RAC3LOCATION.NATION_TIME_TO_SUCK:
             And(
                 Has(RAC3ITEM.ANNIHILATION_NATION_2),
-                Or(Has(RAC3ITEM.SUCK_CANNON), Has(RAC3ITEM.PROGRESSIVE_SUCK_CANNON, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.SUCK_CANNON),
             ),
         RAC3LOCATION.NATION_NAPTIME: Has(RAC3ITEM.ANNIHILATION_NATION_2),
         RAC3LOCATION.NATION_MORE_CYCLING_WEAPONS: Has(RAC3ITEM.ANNIHILATION_NATION_2),
@@ -536,17 +542,17 @@ def set_rules(world: "RaC3World") -> None:
         RAC3LOCATION.NATION_CHOP_CHOP:
             And(
                 Has(RAC3ITEM.ANNIHILATION_NATION_2),
-                Or(Has(RAC3ITEM.DISC_BLADE), Has(RAC3ITEM.PROGRESSIVE_DISC_BLADE, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.DISC_BLADE),
             ),
         RAC3LOCATION.NATION_SLEEP_INDUCER:
             And(
                 Has(RAC3ITEM.ANNIHILATION_NATION_2),
-                Or(Has(RAC3ITEM.RIFT_INDUCER), Has(RAC3ITEM.PROGRESSIVE_RIFT_INDUCER, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.RIFT_INDUCER),
             ),
         RAC3LOCATION.NATION_THE_OTHER_WHITE_MEAT:
             And(
                 Has(RAC3ITEM.ANNIHILATION_NATION_2),
-                Or(Has(RAC3ITEM.QWACK_O_RAY), Has(RAC3ITEM.PROGRESSIVE_QWACK_O_RAY, progressive_requirement)),
+                challenge_weapon(RAC3ITEM.QWACK_O_RAY),
             ),
         RAC3LOCATION.NATION_CHAMPIONSHIP_BOUT_II: Has(RAC3ITEM.ANNIHILATION_NATION_2),
         RAC3LOCATION.NATION_QWARKTASTIC_BATTLE: Has(RAC3ITEM.ANNIHILATION_NATION_2),

@@ -41,6 +41,18 @@ class TestVehicleHealth(TestCase):
                 self.game.health_cycler()
                 self.assertNotIn(self.health_key, self.game.write_batcher)
 
+    def test_one_hp_challenge_preserves_pending_deathlink(self):
+        self.game.can_be_killed = Mock(return_value=True)
+        self.game.options.deathlink_behavior = 0
+        self.game.pypine.read_int16.side_effect = [0x1AD5, 720]
+        self.assertTrue(self.game.kill_player())
+        self.game.health_cycler()
+        self.assertEqual(self.game.write_batcher[self.health_key], 0.0)
+        self.game.pypine.read_bytes.assert_not_called()
+
+        self.game.discard_pending_writes()
+        self.assertEqual(self.game._read_float(self.health_addr), 720.0)
+
     def test_trap_without_challenge(self):
         self.game.options.one_hp_challenge.clear()
         self.game.item_received(RAC3_ITEM_DATA_TABLE[RAC3ITEM.OHKO_TRAP].AP_CODE, None, None, 0)

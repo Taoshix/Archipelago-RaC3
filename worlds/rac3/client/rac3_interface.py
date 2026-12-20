@@ -390,9 +390,11 @@ class Rac3Interface(GameInterface):
         return super()._read_bytes(address, n)
 
     def _read_float(self, address: int, *, should_convert: bool = True) -> float:
-        if should_convert:
-            address = self.address_convert(address)
-        return super()._read_float(address)
+        _address = self.address_convert(address) if should_convert else address
+        pending = self.write_batcher.get((_address, self.DataType.FLOAT))
+        if pending is not None:
+            return pending
+        return super()._read_float(_address)
 
     def _read_string(self, address: int, n: int, *, should_convert: bool = True) -> str:
         if should_convert:

@@ -49,6 +49,14 @@ class TestServerSave(TestCase):
                 self.assertIsNotNone(save)
                 self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 50))
 
+    def test_load_restores_default_health_after_death(self):
+        self.memory[RAC3STATUS.MAX_HEALTH] = 10
+        self.memory[RAC3STATUS.HEALTH] = 0
+        save = self.game.update_save()
+        self.assertEqual(save[RAC3STATUS.HEALTH], (CHECKTYPE.BYTE, 10))
+        self.game.load_save(save)
+        self.assertEqual(self.game._read8(RAC3STATUS.HEALTH), 10)
+
     def test_invalid_level_preserves_previous_variant(self):
         previous = {self.level: (CHECKTYPE.BYTE, 0x2B)}
         for invalid in (0, 0xFF, 0x77):

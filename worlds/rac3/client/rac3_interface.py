@@ -757,7 +757,8 @@ class Rac3Interface(GameInterface):
             if address in CYCLING_AMMO_OFFSETS and self.cycling_ammo_backup != 0:
                 self.write_weapon_ammo(address, value)
                 continue
-            if data == default:
+            # A save recovered after death can have 10 HP while the player still has 0 HP in game.
+            if data == default and address != RAC3STATUS.HEALTH:
                 continue
             if address in [RAC3STATUS.HEALTH, RAC3STATUS.MAX_HEALTH] and not 0 < value <= 0xFF:
                 continue

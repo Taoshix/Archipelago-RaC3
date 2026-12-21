@@ -3527,8 +3527,11 @@ class Rac3Interface(GameInterface):
 
             one_hp = self.options.one_hp_challenge.get(character, False)
             for instruction in planet_patches:
-                if instruction in [RAC3INSTRUCTION.NATION_TYHRRA_GUISE_NTSC, RAC3INSTRUCTION.NATION_TYHRRA_GUISE_PAL,
-                                   RAC3INSTRUCTION.NATION_TYHRRA_GUISE_JP]:
+                if instruction in [
+                    RAC3INSTRUCTION.NATION_TYHRRA_GUISE_NTSC, RAC3INSTRUCTION.NATION_TYHRRA_GUISE_PAL,
+                    RAC3INSTRUCTION.NATION_TYHRRA_GUISE_JP, RAC3INSTRUCTION.NATION_CHALLENGE_SCROLL_NTSC,
+                    RAC3INSTRUCTION.NATION_CHALLENGE_SCROLL_PAL, RAC3INSTRUCTION.NATION_CHALLENGE_SCROLL_JP,
+                ]:
                     self.safe_patch_instruction(instruction)
                 elif one_hp and character == RAC3PLAYERTYPE.RATCHET:
                     self.safe_patch_instruction(instruction)

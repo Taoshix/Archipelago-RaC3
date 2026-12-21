@@ -333,7 +333,7 @@ async def handle_codecave(ctx: "Context") -> None:
         all_vendor_locations.extend(SHIP_VENDOR_INVENTORY.keys())
     challenges = {location.NAME: location for location in get_challenge_locations()}
     vendor_strings: dict[str, str] = {}
-    challenge_groups: dict[tuple[str, tuple[int, ...]], list[tuple[str, str]]] = {}
+    challenge_groups: dict[tuple[str, tuple[int, ...]], dict[str, str]] = {}
     for name in (*all_vendor_locations, *challenges):
         location = RAC3_LOCATION_DATA_TABLE[name]
         if location.AP_CODE not in ctx.server_locations:
@@ -353,15 +353,23 @@ async def handle_codecave(ctx: "Context") -> None:
             )
         elif name in challenges:
             group = (location.REGION, location.DESCRIPTION_TEXT_IDS)
-            challenge_groups.setdefault(group, []).append((name, item_name))
+            challenge_groups.setdefault(group, {})[name] = item_name
         else:
             vendor_strings[name] = item_name
 
-    challenge_strings = {
-        name: "Obtain " + ", ".join(item_name for _, item_name in rewards) + " on challenge completion!"
-        for rewards in challenge_groups.values()
-        for name, _ in rewards
-    }
+    challenge_strings = {}
+    # Only Blackwater City's extra reward requires every mission, even if Counterattack is played first.
+    completion = RAC3LOCATION.BLACKWATER_CITY_COMPLETE
+    for rewards in challenge_groups.values():
+        mission_items = [item for name, item in rewards.items() if name != completion]
+        parts = []
+        if mission_items:
+            parts.append(f"{', '.join(mission_items)} on challenge completion")
+        if completion in rewards:
+            parts.append(f"{rewards[completion]} for completing all 3 missions")
+        description = "Obtain " + " and ".join(parts) + "!"
+        for name in rewards:
+            challenge_strings[name] = description
     qwarktastic = RAC3LOCATION.NATION_QWARKTASTIC_BATTLE
     if RAC3_LOCATION_DATA_TABLE[qwarktastic].AP_CODE not in ctx.server_locations:
         challenge_strings[qwarktastic] = (

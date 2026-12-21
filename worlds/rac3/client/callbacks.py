@@ -427,6 +427,7 @@ async def handle_received_items(ctx: "Context") -> None:
         # logger.info(f"Received item: ({item_id})")
 
     if ctx.processed_item_count != len(ctx.items_received):
+        ctx.game_interface.batch_write()
         logger.debug(f"Update Data Package to {len(ctx.items_received)}")
         ctx.stored_data[RAC3OPTION.PROCESSED_LOCATIONS] = len(ctx.items_received)
         ctx.processed_item_count = len(ctx.items_received)

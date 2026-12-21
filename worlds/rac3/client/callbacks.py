@@ -18,6 +18,7 @@ from worlds.rac3.constants.data.vendorslot import (ITEM_TO_ARMOR_VENDOR_LOCATION
                                                    SHIP_VENDOR_INVENTORY)
 from worlds.rac3.constants.input import RAC3INPUT
 from worlds.rac3.constants.items import RAC3ITEM
+from worlds.rac3.constants.locations.challenge_description import CHALLENGE_REWARD_CONDITIONS
 from worlds.rac3.constants.locations.general import RAC3LOCATION
 from worlds.rac3.constants.locations.vendors import MEGA_WEAPON_VENDOR_LOCATIONS
 from worlds.rac3.constants.messages.box_theme import RAC3BOXTHEME
@@ -358,15 +359,14 @@ async def handle_codecave(ctx: "Context") -> None:
             vendor_strings[name] = item_name
 
     challenge_strings = {}
-    # Only Blackwater City's extra reward requires every mission, even if Counterattack is played first.
-    completion = RAC3LOCATION.BLACKWATER_CITY_COMPLETE
     for rewards in challenge_groups.values():
-        mission_items = [item for name, item in rewards.items() if name != completion]
+        mission_items = [item for name, item in rewards.items() if name not in CHALLENGE_REWARD_CONDITIONS]
         parts = []
         if mission_items:
             parts.append(f"{', '.join(mission_items)} on challenge completion")
-        if completion in rewards:
-            parts.append(f"{rewards[completion]} for completing all 3 missions")
+        for name, condition in CHALLENGE_REWARD_CONDITIONS.items():
+            if name in rewards:
+                parts.append(f"{rewards[name]} {condition}")
         description = "Obtain " + " and ".join(parts) + "!"
         for name in rewards:
             challenge_strings[name] = description

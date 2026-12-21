@@ -8,6 +8,13 @@ CHALLENGE_COMPLETE_LOC_KEY = "CHALLENGE_COMPLETE"
 CHALLENGE_COMPLETE_MSG = "Challenge Complete.\1All Rewards Collected."
 FINAL_BOSS_CHALLENGES = {RAC3LOCATION.COMMAND_CENTER_NEFARIOUS, RAC3LOCATION.COMMAND_CENTER_BIOBLITERATOR}
 
+# Rewards shown alongside a challenge that have their own collection requirements.
+CHALLENGE_REWARD_CONDITIONS = {
+    RAC3TBOLT.PHOENIX_VR_TRAINING: "for collecting the Titanium Bolt",
+    RAC3TBOLT.PHOENIX_VR_NERVES: "for collecting the Titanium Bolt",
+    RAC3LOCATION.BLACKWATER_CITY_COMPLETE: "for completing all 3 missions",
+}
+
 VR_TRAINING_NAME = 0x160A
 # Name and description use same string in game, so we separate them
 VR_TRAINING_DESCRIPTION = VR_TRAINING_NAME + 1

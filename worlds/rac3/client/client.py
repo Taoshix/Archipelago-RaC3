@@ -425,7 +425,7 @@ class Rac3Context(CommonContext):
     save_file_identity: tuple[str, int, int] | None = None
     last_saved: float = 0.0
     skip_save_cooldown: bool = False
-    fps: float = 0.1
+    fps: float = 1 / 20
 
     def __init__(self, server_address: str, password: str):
         """

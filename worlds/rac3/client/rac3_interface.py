@@ -277,6 +277,8 @@ class Rac3Interface(GameInterface):
     tyhrra_dropship: bool = False
     tyhrra_intro: int = 0
     metro_dropship: int = 0  # 0 is ready, 1 owns the temporary bit, 2 is done for this pause.
+    metro_dropship_release: float = 0.0
+    pending_metro_dropship: bool | None = None
     holo_teleport: int = 0
     holo_final_door: int = 0
     holo_door: int = 0
@@ -322,9 +324,10 @@ class Rac3Interface(GameInterface):
         self.pending_invisible_vehicle = 0
         self.pending_refractor_door = False
         self.pending_no_ammo_trap = False
+        self.pending_metro_dropship = None
 
     def batch_write(self) -> None:
-        """Only mark trap changes and live door activations as applied after PINE acknowledges them."""
+        """Only mark changes as applied after PINE acknowledges them."""
         try:
             super().batch_write()
         except Exception as error:
@@ -333,9 +336,20 @@ class Rac3Interface(GameInterface):
                 self.active_trap_statuses = self.active_trap_statuses | self.pending_trap_statuses
                 if self.pending_invisible_vehicle:
                     self.invisible_vehicle = self.pending_invisible_vehicle
+            if isinstance(error, (ConnectionError, TimeoutError)) and self.pending_metro_dropship:
+                # The temporary bit may already be set even if the reply was lost.
+                self.metro_dropship = 1
+                self.metro_dropship_release = time.time() + 0.1
             self.discard_pending_writes()
             raise
 
+        if self.pending_metro_dropship is not None:
+            if self.pending_metro_dropship:
+                self.metro_dropship = 1
+                self.metro_dropship_release = time.time() + 0.1
+            else:
+                self.metro_dropship = 2
+            self.pending_metro_dropship = None
         if self.pending_trap_statuses is not None:
             self.active_trap_statuses = self.pending_trap_statuses
             self.invisible_vehicle = self.pending_invisible_vehicle
@@ -1767,7 +1781,7 @@ class Rac3Interface(GameInterface):
             or (self.action_type == RAC3ACTIONTYPE.PLAYER_MOVEMENT_LOCKED and not self.vehicle)
             or self.action_type == RAC3ACTIONTYPE.IN_CUTSCENE):
             self.deathlink_grace_period = current_time
-        if current_time - self.deathlink_grace_period < 1:
+        if current_time - self.deathlink_grace_period < 1.33:
             return False
         return True
 
@@ -3676,12 +3690,12 @@ class Rac3Interface(GameInterface):
         # if ((self.planet != RAC3REGION.TYHRRANOSIS or self.short_pause)
         #     and RAC3LOCATION.TYHRRANOSIS_BOSS not in self.checked_locations):
         #     self.tyhrra_dropship = 0
-        # Release the shortcut's temporary bit even if the pause ended between updates.
-        if self.metro_dropship == 1:
+        # Give the dropship at least 100 ms to see the flag, even at higher client update rates.
+        if self.metro_dropship == 1 and time.time() >= self.metro_dropship_release:
             if not (self._read8(RAC3STATUS.METROPOLIS_KLUNK_COMPLETE) & 1):
                 self._unwrite_bits(RAC3PROGRESSFLAG.METROPOLIS_DEFEATED_KLUNK)
-            self.metro_dropship = 2
-        if ((self.planet != RAC3REGION.METROPOLIS or not self.short_pause)
+            self.pending_metro_dropship = False
+        if (self.metro_dropship == 2 and (self.planet != RAC3REGION.METROPOLIS or not self.short_pause)
             and RAC3LOCATION.METROPOLIS_DEFEAT_KLUNK not in self.checked_locations):
             self.metro_dropship = 0
         if ((self.planet != RAC3REGION.HOLOSTAR_STUDIOS or not self.short_pause)
@@ -3717,7 +3731,7 @@ class Rac3Interface(GameInterface):
                                 self.metro_dropship = 2
                             else:
                                 self._write_bits(flag)
-                                self.metro_dropship = 1
+                                self.pending_metro_dropship = True
                         continue
                     if name == RAC3SHORTCUTS.HOLOSTAR_TELEPORTER and data.FLAG_ADDRESSES is not None:
                         if self.holo_teleport == 0 and self.short_pause:

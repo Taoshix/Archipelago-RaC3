@@ -2,7 +2,7 @@
 import json
 import re
 from asyncio import sleep, to_thread
-from time import time
+from time import perf_counter, time
 from traceback import format_exc
 from typing import TYPE_CHECKING
 from urllib.request import Request, urlopen
@@ -91,6 +91,7 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
     connection_retry_attempts: int = 0
     game_initialized = False
     await sleep(0.25)  # Let the client UI load before attempting to connect to the game
+    next_update = perf_counter()
     while not ctx.exit_event.is_set():
         try:
             connected_to_server = _server_connected(ctx)
@@ -161,7 +162,12 @@ async def pcsx2_sync_task(ctx: "Context") -> None:
             # Successful cycles flush their writes. Never carry an unfinished batch into the next cycle.
             ctx.game_interface.discard_pending_writes()
 
-        await sleep(ctx.fps)
+        # Include the work in the update interval and skip missed updates after long loads or reconnects.
+        next_update += ctx.fps
+        now = perf_counter()
+        if next_update <= now:
+            next_update = now + ctx.fps
+        await sleep(next_update - now)
     logger.info(f"{RAC3OPTION.GAME_TITLE_FULL} Client Shutdown")
 
 

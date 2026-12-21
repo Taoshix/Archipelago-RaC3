@@ -3264,6 +3264,7 @@ class Rac3Interface(GameInterface):
 
         # Automatic weapon levelling for progressive weapons
         elif progressive_weapon_mode == 2:
+            hovered_weapon = ""
             for weapon_name in non_prog_weapon_data.keys():
                 target_level = self.get_weapon_level_cap(weapon_name, True)
                 if not target_level or weapon_name in mega_upgrades:
@@ -3276,6 +3277,11 @@ class Rac3Interface(GameInterface):
                     if (self.read_weapon_vendor_slot_data(self.vendor_cursor_pos).item_id.value ==
                         RAC3_ITEM_DATA_TABLE[weapon_name].ID and not self.hovering_over_ammo()
                         and not self.hovering_over_mega()):
+                        hovered_weapon = weapon_name
+                        if self.last_hovered_weapon != weapon_name:
+                            tracked_level = self.weapon_levels.get(weapon_name, 1)
+                            current_level = self.read_weapon_level(weapon_name, target_level)
+                            self.weapon_levels[weapon_name] = min(max(tracked_level, current_level), target_level)
                         self._write8(non_prog_weapon_data[weapon_name].LEVEL_ADDRESS, UPGRADE_DICT[weapon_name][0])
                         continue  # Keep the tracked level for Mega eligibility while this slot uses the base name.
                 if weapon_name == RAC3ITEM.RY3N0 and self.weapon_levels.get(weapon_name, 1) > self.ryno:
@@ -3288,6 +3294,7 @@ class Rac3Interface(GameInterface):
                 self._write32(non_prog_weapon_data[weapon_name].XP_ADDRESS, target_xp)
                 self._write8(non_prog_weapon_data[weapon_name].LEVEL_ADDRESS, target_id)
                 self.weapon_levels[weapon_name] = target_level
+            self.last_hovered_weapon = hovered_weapon
         else:
             if self.delayed_weapon_levelups and self.game_state_value != RAC3GAMESTATE.WEAPON_UPGRADE:
                 for weapon_name in self.delayed_weapon_levelups:
@@ -4198,9 +4205,14 @@ class Rac3Interface(GameInterface):
                 health = max_health
             save[RAC3STATUS.HEALTH] = (CHECKTYPE.BYTE, health)
 
+        # The weapon vendor temporarily writes V1 to display the base weapon.
+        hovered = self.last_hovered_weapon
+        preview_address = non_prog_weapon_data[hovered].LEVEL_ADDRESS if hovered else None
         for address, variants in WEAPON_LEVEL_IDS_BY_ADDRESS.items():
             key = (self.address_convert(address), self.DataType.INT8)
             level_id = self.write_batcher.get(key, live_levels[address])
+            if address == preview_address and level_id == variants[0]:
+                level_id = variants[self.weapon_levels[hovered] - 1]
             if level_id not in variants:
                 size, level_id = previous_save.get(address, (CHECKTYPE.BYTE, variants[0]))
                 if size != CHECKTYPE.BYTE or level_id not in variants:

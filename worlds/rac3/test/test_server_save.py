@@ -1,4 +1,4 @@
-"""Regression tests for saving during death and emulator resets."""
+"""Regression tests for server side saves."""
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock
@@ -8,6 +8,7 @@ from worlds.rac3.constants.check_type import CHECKTYPE
 from worlds.rac3.constants.data.item import non_prog_weapon_data
 from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.status import RAC3STATUS
+from worlds.rac3.constants.vendors.type import RAC3VENDORTYPE
 
 
 class TestServerSave(TestCase):
@@ -98,6 +99,35 @@ class TestServerSave(TestCase):
         self.game._write8(self.level, 0x27)
         self.assertIsNone(self.game.update_save(previous))
         self.assertFalse(self.game.write_batcher)
+
+    def test_vendor_preview_preserves_weapon_level_on_reconnect(self):
+        weapon = RAC3ITEM.SHOCK_BLASTER
+        self.game.UnlockItem = dict.fromkeys(non_prog_weapon_data, 0)
+        self.game.vendor_type = RAC3VENDORTYPE.WEAPON
+        slot = SimpleNamespace(item_id=SimpleNamespace(value=0x27), ammo_text=SimpleNamespace(value=0),
+                               mega=SimpleNamespace(value=0))
+        self.game.read_weapon_vendor_slot_data = Mock(return_value=slot)
+        for mode in (0, 1, 2):
+            with self.subTest(progressive_weapons=mode):
+                self.game.options = SimpleNamespace(progressive_weapons=mode, weapon_level_locations=False,
+                                                    ngplus_items=False)
+                self.game.UnlockItem[weapon] = 4 if mode else 1
+                self.game.weapon_levels = {weapon: 1}
+                self.game.last_hovered_weapon = ""
+                self.game.write_batcher.clear()
+                self.memory[self.level] = 0x2A  # V4
+                self.game.weapon_exp_cycler()
+                self.assertEqual(self.game._read8(self.level), 0x27)  # Vendor displays V1
+                save = self.game.update_save()
+                self.assertEqual(save[self.level], (CHECKTYPE.BYTE, 0x2A))
+
+                self.memory[self.level] = 0x27
+                self.game.write_batcher.clear()
+                self.game.weapon_exp_cycler()
+                self.assertEqual(self.game.update_save(save)[self.level], (CHECKTYPE.BYTE, 0x2A))
+                self.game.write_batcher.clear()
+                self.game.load_save(save)
+                self.assertEqual(self.game._read8(self.level), 0x2A)
 
     def test_cycler_preserves_tracked_level_in_save(self):
         self.game.options = SimpleNamespace(progressive_weapons=0, weapon_level_locations=False, ngplus_items=False)

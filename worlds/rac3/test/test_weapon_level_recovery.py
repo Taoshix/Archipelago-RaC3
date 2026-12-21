@@ -31,8 +31,11 @@ class TestWeaponLevelRecovery(TestCase):
         asyncio.run(handle_received_items(ctx))
         asyncio.run(handle_received_items(ctx))
         self.assertEqual(ctx.processed_item_count, 1)
-        self.assertEqual(self.game._read8(self.weapon.LEVEL_ADDRESS), 0x2A)
-        self.assertEqual(self.game._read32(RAC3STATUS.WEAPON_LEVEL_PACKS), 1)
+        self.game.pypine.batch_write.assert_called_once()
+        batch = self.game.pypine.batch_write.call_args.args[0]
+        writes = {address: int.from_bytes(value, "little") for _, address, value in batch}
+        self.assertEqual(writes[self.weapon.LEVEL_ADDRESS], 0x2A)
+        self.assertEqual(writes[RAC3STATUS.WEAPON_LEVEL_PACKS], 1)
 
     def test_level_changes_between_selection_and_grant(self):
         self.game.pypine.read_int8.return_value = 0x29

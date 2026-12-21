@@ -730,6 +730,10 @@ class Rac3Interface(GameInterface):
         for location in locations:
             self.checked_locations.add(location)
             output.add(location)
+            # Restoring these rewards after !collect would also check off their prerequisites.
+            if location in (RAC3LOCATION.BLACKWATER_CITY_COMPLETE, RAC3LOCATION.SKIDD_CAPTURED,
+                            RAC3LOCATION.PHOENIX_GRAND_PRIZE):
+                continue
             loc_data: RAC3LOCATIONDATA = RAC3_LOCATION_DATA_TABLE[location]
             if RAC3TAG.NANOTECH in loc_data.TAGS or RAC3TAG.SEWER in loc_data.TAGS:
                 continue

@@ -425,6 +425,7 @@ class Rac3Context(CommonContext):
     save_file_identity: tuple[str, int, int] | None = None
     last_saved: float = 0.0
     skip_save_cooldown: bool = False
+    sync_checked_locations: bool = False
     fps: float = 1 / 20
 
     def __init__(self, server_address: str, password: str):
@@ -479,6 +480,7 @@ class Rac3Context(CommonContext):
         self.game_interface.discard_pending_writes()
         super().reset_server_state()
         self.slot_data = None
+        self.sync_checked_locations = False
 
     def reset_session_state(self) -> None:
         self.game_interface.discard_pending_writes()
@@ -537,6 +539,9 @@ class Rac3Context(CommonContext):
         # Stop any other commands if we don't have slot data yet
         if self.slot_data is None:
             return
+
+        if cmd == "Connected" or (cmd == "RoomUpdate" and args.get("checked_locations")):
+            self.sync_checked_locations = True
 
         if cmd == "DataPackage":
             logger.debug(f"Data Package received with args {args}")

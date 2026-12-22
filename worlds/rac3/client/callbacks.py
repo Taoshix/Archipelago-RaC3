@@ -12,7 +12,7 @@ from NetUtils import ClientStatus
 from Utils import Version, async_start, tuplize_version
 from worlds.rac3.client.message import ClientMessage
 from worlds.rac3.client.texthelper import colorize_item_name, get_sent_item_message
-from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE
+from worlds.rac3.constants.data.location import LOCATION_FROM_AP_CODE, RAC3_LOCATION_DATA_TABLE
 from worlds.rac3.constants.data.region import RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.vendorslot import (ITEM_TO_ARMOR_VENDOR_LOCATION, ITEM_TO_WEAPON_VENDOR_LOCATION,
                                                    SHIP_VENDOR_INVENTORY)
@@ -231,6 +231,7 @@ async def _handle_game_ready(ctx: "Context") -> None:
                 logger.debug(f"Collecting location: {ctx.location_names.lookup_in_slot(loc, ctx.slot)}")
                 checks.add(ctx.location_names.lookup_in_slot(loc, ctx.slot))
             counter = len(ctx.game_interface.collect_locations(checks))
+            ctx.sync_checked_locations = False
             logger.info(f"Locations collected: {counter}")
             logger.info("Updating save data...")
             ctx.game_interface.load_save(ctx.save_data)
@@ -435,10 +436,19 @@ async def handle_received_items(ctx: "Context") -> None:
 
 
 async def handle_checked_locations(ctx: "Context") -> None:
-    """Check for new locations collected, send these to the AP server
+    """Restore remote checks and send newly collected locations to the AP server.
     :param ctx: RAC3 context class"""
     if ctx.slot_data is None or ctx.slot is None:
         return
+
+    # /send_location and !collect can check locations without the game ever setting their flags.
+    if (ctx.sync_checked_locations and ctx.save_file_identity == ctx.connected_identity
+            and not ctx.game_interface.between_planets):
+        checks = {LOCATION_FROM_AP_CODE[code] for code in ctx.checked_locations if code in LOCATION_FROM_AP_CODE}
+        checks.difference_update(ctx.game_interface.checked_locations)
+        if checks:
+            ctx.game_interface.collect_locations(checks, flush=True)
+        ctx.sync_checked_locations = False
 
     checked = ctx.checked_locations | ctx.locations_checked
     new_checks = ctx.game_interface.get_checked_location_codes(

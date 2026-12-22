@@ -736,14 +736,11 @@ class Rac3Interface(GameInterface):
         if notification_message:
             self.enqueue_notification(notification_message.removesuffix("\n"), duration=5.0)
 
-    def collect_locations(self, locations: set[str]) -> set[str]:
+    def collect_locations(self, locations: set[str], *, flush: bool = False) -> set[str]:
         """Record collected locations and restore the flags that can safely be set in game."""
         checks: dict[int, set[int]] = {}
 
-        output: set[str] = set()
         for location in locations:
-            self.checked_locations.add(location)
-            output.add(location)
             # Restoring these rewards after !collect would also check off their prerequisites.
             if location in (RAC3LOCATION.BLACKWATER_CITY_COMPLETE, RAC3LOCATION.SKIDD_CAPTURED,
                             RAC3LOCATION.PHOENIX_GRAND_PRIZE):
@@ -758,7 +755,11 @@ class Rac3Interface(GameInterface):
                     checks.setdefault(check.ADDRESS, set()).add(check.VALUE)
         for bits in checks.items():
             self._write_bits(bits)
-        return output
+        # A failed live restore must leave the locations eligible for retry next cycle.
+        if flush and self.write_batcher:
+            self.batch_write()
+        self.checked_locations.update(locations)
+        return locations
 
     def load_save(self, load: dict[int, tuple[int, int]] | None):
         """Set the player's current values based on the server's save-data"""

@@ -1,4 +1,4 @@
-"""Regression tests for the linked King Ameboid patches on the Aquatos main path."""
+"""Regression tests for crystal pickup and reward patches on Aquatos and in the Sewers."""
 from struct import unpack
 from unittest import TestCase
 from unittest.mock import Mock
@@ -63,7 +63,49 @@ class TestAquatosCrystals(TestCase):
                 self.game.patch_cycler()
                 self.assertFalse(self.game.write_batcher)
 
-    def test_sewers_untouched(self):
+    def test_sewer_crystal_sources(self):
         self.game.planet = RAC3REGION.AQUATOS_SEWERS
-        self.assertNotIn(0x003A1B34, self.game.get_planet_patch_instructions())
-        self.assertNotIn(0x003A1DA0, self.game.get_planet_patch_instructions())
+        for version, king, enemy, deposit, king_reward, enemy_reward in (
+            (RAC3VERSION.US_ID, 0x38FFE4, 0x392BA8, 0x3940F0, 0x390250, 0x392C28),
+            (RAC3VERSION.US_GH_ID, 0x38FFE4, 0x392BA8, 0x3940F0, 0x390250, 0x392C28),
+            (RAC3VERSION.EU_ID, 0x391AEC, 0x3946C8, 0x395CD0, 0x391D58, 0x394748),
+            (RAC3VERSION.JP_ID, 0x39A6C4, 0x39D288, 0x39E7D0, 0x39A930, 0x39D308),
+        ):
+            with self.subTest(version=version):
+                self.game.current_game = version
+                self.game.write_batcher.clear()
+                sites = [king, enemy, deposit, king_reward, enemy_reward]
+                memory = {address: ORIGINAL_INSTRUCTIONS[address] for address in sites}
+                self.game.pypine.read_bytes.side_effect = lambda address, size: memory[address][:size]
+                self.game.pypine.read_int32.side_effect = memory.__getitem__
+                self.game.patch_cycler()
+                writes = {address: value for (address, _), value in self.game.write_batcher.items()}
+                self.assertEqual(list(writes), sites)
+                for address in (king, enemy, deposit):
+                    self.assertEqual(len(writes[address]), len(memory[address]))
+                    load, branch, link = unpack("<3I", writes[address][:12])
+                    self.assertEqual(load, 0x8E020068)
+                    self.assertEqual(link, 0xAC520004 if address == king else 0xAC510004)
+                    end = address + (0x80 if address == deposit else 0x78)
+                    self.assertEqual(branch_target(address + 4, branch), end)
+
+                # Both enemies share a wrapper that preserves the original region's reward call.
+                for address in (king_reward, enemy_reward):
+                    self.assertEqual(writes[address], 0x0C000000 | ((king + 12) >> 2))
+                    self.assertEqual(unpack("<25I", writes[king])[15], memory[address])
+
+                memory.update(writes)
+                self.game.write_batcher.clear()
+                self.game.patch_cycler()
+                self.assertFalse(self.game.write_batcher)
+
+    def test_sewer_patches_require_matching_overlay(self):
+        self.game.planet = RAC3REGION.AQUATOS_SEWERS
+        sites = self.game.get_planet_patch_instructions()
+        for bad_site in sites:
+            with self.subTest(bad_site=bad_site):
+                memory = {address: ORIGINAL_INSTRUCTIONS[address] for address in sites}
+                memory[bad_site] = 0 if isinstance(memory[bad_site], int) else b""
+                self.game.read_patch_instructions = Mock(side_effect=memory.__getitem__)
+                self.game.patch_cycler()
+                self.assertFalse(self.game.write_batcher)

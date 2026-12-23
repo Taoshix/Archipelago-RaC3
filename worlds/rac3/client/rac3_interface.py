@@ -3633,8 +3633,8 @@ class Rac3Interface(GameInterface):
         target = original if restore else patched
         current = self.read_patch_instructions(instruction_address)
         if current == source:
-            # The King Ameboid reward branch jumps into the crystal patch. Check both sites before writing either.
-            if self.planet == RAC3REGION.AQUATOS and self.get_failed_patches():
+            # Reward calls jump into the King crystal patch. Verify the whole group before installing any part.
+            if self.planet in [RAC3REGION.AQUATOS, RAC3REGION.AQUATOS_SEWERS] and self.get_failed_patches():
                 return
             logger.debug(f"Wrote new patch to {PATCH_INSTRUCTION_TO_NAME[instruction_address]}")
             if isinstance(target, bytes):

@@ -30,9 +30,10 @@ from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_d
                                              infobot_data, ITEM_FROM_AP_CODE, ITEM_NAME_FROM_ID, item_to_status,
                                              non_prog_weapon_data, PROG_TO_NAME_DICT, quick_selectable_data,
                                              RAC3_ITEM_DATA_TABLE, trap_magnitude_data, vidcomic_data)
-from worlds.rac3.constants.data.location import (LOCATION_FROM_AP_CODE, LOCATION_TO_INFOBOT_FLAG,
-                                                 RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, REGION_TO_INFOBOT_LOCATION,
-                                                 TITANIUM_BOLT_LOCATIONS)
+from worlds.rac3.constants.data.location import (ARENA_TROPHY_COUNTS, LOCATION_FROM_AP_CODE, LOCATION_TO_INFOBOT_FLAG,
+                                                 RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, RANGER_TROPHY_COUNTS,
+                                                 REGION_TO_INFOBOT_LOCATION, TITANIUM_BOLT_LOCATIONS,
+                                                 TROPHY_FAILSAFE_ADDRESSES)
 from worlds.rac3.constants.data.position import RAC3POSITIONDATA
 from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET, PLANET_FROM_INFOBOT, RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.ship_slot import RAC3_SHIP_DATA_TABLE
@@ -66,7 +67,6 @@ from worlds.rac3.constants.locations.challenge_description import (
 from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
-from worlds.rac3.constants.locations.trophies import RAC3TROPHY
 from worlds.rac3.constants.locations.vendors import MEGA_WEAPON_VENDOR_LOCATIONS, RAC3VENDORLOCATION
 from worlds.rac3.constants.mega_vendor import (MEGA_PURCHASE_CALL_PATCH, MEGA_PURCHASE_HOOK, MEGA_STOCK_BRANCH,
                                                MEGA_STOCK_BRANCH_OFFSET, MEGA_STOCK_BRANCH_PATCH,
@@ -1617,10 +1617,8 @@ class Rac3Interface(GameInterface):
                           and not self.between_planets and not self.is_reloading)
         if check_trophies:
             locations.extend(TITANIUM_BOLT_LOCATIONS)
-            locations.append(RAC3_LOCATION_DATA_TABLE[RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR])
-            locations.append(RAC3_LOCATION_DATA_TABLE[RAC3TROPHY.PHOENIX_SKILL_MASTER])
 
-        byte_values = self.read_location_bytes(locations)
+        byte_values = self.read_location_bytes(locations, TROPHY_FAILSAFE_ADDRESSES if check_trophies else ())
         if check_trophies:
             self.check_trophy_failsafes(byte_values)
 
@@ -1638,6 +1636,15 @@ class Rac3Interface(GameInterface):
         if not byte_values[RAC3STATUS.TITANIUM_COLLECTOR_TROPHY]:
             if all(self.location_flags_set(location, byte_values) for location in TITANIUM_BOLT_LOCATIONS):
                 self._write8(RAC3STATUS.TITANIUM_COLLECTOR_TROPHY, 1)
+
+        # Replays increment win counts. Some Ranger location flags are separate from these counters.
+        if not byte_values[RAC3STATUS.FRIEND_OF_THE_RANGERS_TROPHY]:
+            if all(byte_values[address] for address in RANGER_TROPHY_COUNTS):
+                self._write8(RAC3STATUS.FRIEND_OF_THE_RANGERS_TROPHY, 1)
+
+        if not byte_values[RAC3STATUS.ANNIHILATION_NATION_CHAMPION_TROPHY]:
+            if all(byte_values[address] for address in ARENA_TROPHY_COUNTS):
+                self._write8(RAC3STATUS.ANNIHILATION_NATION_CHAMPION_TROPHY, 1)
 
     def location_check_override(self, location: str) -> bool | None:
         """Return a known or special-case result, or None when the location needs its memory flags."""
@@ -1686,12 +1693,14 @@ class Rac3Interface(GameInterface):
             self.checked_locations.add(location)
         return checked
 
-    def read_location_bytes(self, locations: Iterable[RAC3LOCATIONDATA]) -> dict[int, int]:
+    def read_location_bytes(self, locations: Iterable[RAC3LOCATIONDATA],
+                            extra_addresses: Iterable[int] = ()) -> dict[int, int]:
         """Read each distinct location byte, with queued writes taking precedence."""
         addresses = {
             check.ADDRESS for location in locations for check in location.CHECK_ADDRESS
             if (check.TYPE & CHECKTYPE.SIZE) in (CHECKTYPE.BIT, CHECKTYPE.BYTE)
         }
+        addresses.update(extra_addresses)
         translated = {address: self.address_convert(address) for address in addresses}
         values = {}
         to_read = []

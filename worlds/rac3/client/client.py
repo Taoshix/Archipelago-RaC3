@@ -436,6 +436,8 @@ class Rac3Context(CommonContext):
         """
         super().__init__(server_address, password)
         self.game_interface = Rac3Interface()
+        if tracker_loaded and hasattr(self, "set_callback"):
+            self.set_callback(self.game_interface.update_in_logic_locations)
         self.uuid = Utils.get_unique_identifier()
         self.save_data = {}
 
@@ -478,6 +480,7 @@ class Rac3Context(CommonContext):
 
     def reset_server_state(self) -> None:
         self.game_interface.discard_pending_writes()
+        self.game_interface.in_logic_locations = None
         super().reset_server_state()
         self.slot_data = None
         self.sync_checked_locations = False
@@ -496,6 +499,9 @@ class Rac3Context(CommonContext):
         :param cmd: Package Command
         :param args: Package Contents
         """
+        if cmd == "Connected":
+            # Universal Tracker can publish the new slot's locations during on_package.
+            self.game_interface.in_logic_locations = None
         super().on_package(cmd, args)
         save_key = self.save_key
         if cmd == "Connected":

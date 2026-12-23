@@ -52,12 +52,15 @@ def normalize_game_text(text: str, extended: bool) -> str:
     )
 
 
-def format_planet_location_counts(checked: int, total: int, groups: list[tuple[str, int, int]]) -> tuple[str, float]:
-    """Format counts on up to two lines and calculate the font scale needed to fit."""
+def format_planet_location_counts(checked: int, total: int, groups: list[tuple[str, int, int]],
+                                  in_logic: int | None = None) -> tuple[str, float]:
+    """Wrap counts at the panel width and scroll extra lines at a readable scale."""
     normal = chr(RAC3TEXTFORMATBYTE.NORMAL)
     green = chr(RAC3TEXTFORMATBYTE.GREEN)
     white = chr(RAC3TEXTFORMATBYTE.WHITE)
     parts = [f"{normal}Total: {green if checked == total else white}{checked}/{total}"]
+    if in_logic is not None:
+        parts.append(f"{normal}In Logic: {green if in_logic else white}{in_logic}")
     for name, collected, available in groups:
         if available:
             color = green if collected == available else white
@@ -65,21 +68,21 @@ def format_planet_location_counts(checked: int, total: int, groups: list[tuple[s
     widths = [sum(TEXT_BYTE_TO_EXPECTED_WIDTH[ord(char)] for char in part) for part in parts]
     space_width = TEXT_BYTE_TO_EXPECTED_WIDTH[ord(" ")]
     line_width = RAC3GALACTICMAP.TEXT_LINE_WIDTH
-    total_width = sum(widths) + space_width * (len(parts) - 1)
-    if total_width <= line_width or len(parts) == 1:
-        return " ".join(parts), min(1.0, line_width / total_width)
-
-    # The in-game wrapper can split a count at '/'. Wrap only between complete categories.
-    split = len(parts)
-    widest_line = total_width
-    first_width = widths[0]
-    for index, next_width in enumerate(widths[1:], 1):
-        widest = max(first_width, total_width - first_width - space_width)
-        if widest < widest_line:
-            widest_line = widest
-            split = index
-        first_width += space_width + next_width
-    return "\x01".join((" ".join(parts[:split]), " ".join(parts[split:]))), min(1.0, line_width / widest_line)
+    # Keep whole categories together so the game never wraps a fraction at the slash.
+    lines = []
+    line = []
+    width = 0
+    for part, part_width in zip(parts, widths):
+        if line and width + space_width + part_width > line_width:
+            lines.append(" ".join(line))
+            line = []
+            width = 0
+        if line:
+            width += space_width
+        line.append(part)
+        width += part_width
+    lines.append(" ".join(line))
+    return "\x01".join(lines), min(1.0, line_width / max(widths))
 
 
 # Font 1 base glyph advances at scale 1.0. Use NTSC-U/PAL values where NTSC-J differs.

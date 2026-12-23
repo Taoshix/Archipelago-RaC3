@@ -101,7 +101,9 @@ SEPARATE_GROUPS: dict[str, tuple[str, ...]] = {
 
 DEFAULT_GROUPS: set[str] = {RAC3LOCATIONGROUP.RANGERS, }
 
-COMMON_GROUPS: set[str] = {RAC3LOCATIONGROUP.VENDOR, RAC3LOCATIONGROUP.COLLECTIBLES, RAC3LOCATIONGROUP.SKILL_POINTS}
+COMMON_GROUPS: tuple[str, ...] = (
+    RAC3LOCATIONGROUP.VENDOR, RAC3LOCATIONGROUP.COLLECTIBLES, RAC3LOCATIONGROUP.SKILL_POINTS,
+)
 
 GROUP_TAGS: dict[str, str] = {
     RAC3LOCATIONGROUP.VR: RAC3TAG.VR,
@@ -124,16 +126,34 @@ class RAC3GALACTICMAP:
     WIDGET_REGISTRY_SLOTS_OFFSET = 0x1CC
     WIDGET_REGISTRY_CAPACITY = 0x400
     OBJECTIVE_WIDGET_ID = 0x130005
+    WIDGET_Y_OFFSET = 0x14
+    WIDGET_HEIGHT_OFFSET = 0x1C
+    # Fit two lines inside the painted panel. The original 0.30 height extends below the menu.
+    WIDGET_HEIGHT = 0.065
+    WIDGET_Y = 0.805
     TEXT_BOX_STATE_OFFSET = 0x2C
     PRIMARY_TEXT_OFFSET = 0x10
-    ALTERNATE_TEXT_OFFSET = 0x14
     ALTERNATE_COUNT_OFFSET = 0x18
-    ALTERNATE_HIGHLIGHT_OFFSET = 0x1A
     TEXT_SCALE_OFFSET = 0x28
+    SCROLL_Y_OFFSET = 0x40
+    TEXT_FLAGS_OFFSET = 0x48
+    SCROLL_DELAY_OFFSET = 0x4C
+    SCROLL_COUNTER_OFFSET = 0x56
+    SCROLL_PHASE_OFFSET = 0x59
+    SCROLL_MOVING = 1
+    SCROLL_HOLD = 2
+    # The game truncates the line height to whole pixels before drawing.
+    LINE_HEIGHT_NTSC = 15 / 416
+    LINE_HEIGHT_PAL = 17 / 448
+    VISIBLE_LINES = 2
+    TEXT_FLAGS = 0x22  # Left alignment and reset on text change
+    SCROLL_FLAGS = TEXT_FLAGS | 0x1C  # Scroll, delay and loop from the top
+    SCROLL_DELAY = 40
+    SCROLL_HOLD_FRAMES = 120
     DEFAULT_TEXT_SCALE = 1.0
     TEXT_LINE_WIDTH = 328  # The panel is 332.8 logical pixels wide. Allow for clipping and shadow.
 
-    TEXT_BUFFER_OFFSET = 0x08  # Pointer list and alignment padding precede the two buffers.
+    TEXT_BUFFER_OFFSET = 0x08  # Each buffer starts with the original objective pointer and planet ID.
     TEXT_BUFFER_SIZE = 0x100
 
     @staticmethod

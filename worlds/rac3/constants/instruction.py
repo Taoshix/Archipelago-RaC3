@@ -10,6 +10,11 @@ class RAC3INSTRUCTION:
     """Address constants for the code cave"""
     CODECAVE_START = 0x00095200
     CODECAVE_END = 0x000A0000
+    # Fixed addresses keep an open map independent of vendor and challenge string repacks.
+    GALACTIC_MAP_HOOK = CODECAVE_END - 0x250
+    GALACTIC_MAP_ACTIVE = GALACTIC_MAP_HOOK + 0x3C
+    GALACTIC_MAP_FIRST = GALACTIC_MAP_HOOK + 0x40
+    GALACTIC_MAP_SECOND = GALACTIC_MAP_FIRST + 0x108
     MEGA_PURCHASE_ROUTINE = CODECAVE_START + 0x10
     MEGA_PURCHASE_FLAGS = CODECAVE_START + 0x30
     NATION_ALLOWED_CHALLENGES = MEGA_PURCHASE_FLAGS + 0xA0  # One purchase byte per base Item ID.

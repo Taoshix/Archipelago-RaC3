@@ -4,6 +4,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from math import isclose
 from random import choice, randint
+from struct import pack
 from typing import Any
 
 from typing_extensions import deprecated
@@ -45,6 +46,7 @@ from worlds.rac3.constants.data.vendorslot import (ARMOR_VENDOR_INVENTORY, ARMOR
                                                    WEAPON_VENDOR_LOCATION_TO_UNLOCK_REGION)
 from worlds.rac3.constants.deaths import CLANK_DEATH_FROM_ACTION, DEATH_FROM_ACTION
 from worlds.rac3.constants.gadget_def import RAC3GADGETDEF
+from worlds.rac3.constants.galactic_map_patch import MAP_TEXT_CALLS, MAP_TEXT_PATCH, MAP_VERSION_INDEX, map_text_hook
 from worlds.rac3.constants.galactic_map import (COMMON_GROUPS, DEFAULT_GROUPS, GADGET_PICKUP_LOCATIONS,
                                                 GAUNTLET_LOCATIONS, GROUP_TAGS, MAP_LOCATION_REGION_OVERRIDES,
                                                 RAC3GALACTICMAP, SEPARATE_GROUPS, STORY_LOCATIONS, VENDOR_LOCATIONS)
@@ -267,7 +269,8 @@ class Rac3Interface(GameInterface):
     vendor_type: RAC3VENDORTYPE | None = None
     vendor_string_pointers: dict[str, int] = {}
     challenge_string_pointers: dict[str, int] = {}
-    galactic_map_text_pointer_list: int = 0
+    galactic_map_ready: bool = False
+    in_logic_locations: set[str] | None = None
     vendor_cursor_pos: int = 0
     string_table: StringTable | None = None
     string_entries: dict[int, int] = {}
@@ -822,7 +825,7 @@ class Rac3Interface(GameInterface):
         """Pack vendor and challenge strings, then reserve the map's text buffers."""
         self.vendor_string_pointers = {}
         self.challenge_string_pointers = {}
-        self.galactic_map_text_pointer_list = 0
+        self.galactic_map_ready = False
         challenge_strings = {**challenge_strings, CHALLENGE_COMPLETE_LOC_KEY: CHALLENGE_COMPLETE_MSG}
         start = RAC3INSTRUCTION.CODECAVE_STRINGS
         data = bytearray()
@@ -848,16 +851,13 @@ class Rac3Interface(GameInterface):
                 packed_challenges[encoded] = pointer
             else:
                 self.vendor_string_pointers[key] = address
-        pointer_list = (start + len(data) + 7) & ~7
-        end = pointer_list + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET + 2 * RAC3GALACTICMAP.TEXT_BUFFER_SIZE
-        if end > RAC3INSTRUCTION.CODECAVE_END:
+        if start + len(data) > RAC3INSTRUCTION.GALACTIC_MAP_HOOK:
             logger.error("Vendor, challenge, and Galactic Map text exceeds the reserved code cave space.")
             self.vendor_string_pointers = {}
             self.challenge_string_pointers = {}
             return
-        data.extend(bytes(end - start - len(data)))
         self._write_bytes(start, bytes(data))
-        self.galactic_map_text_pointer_list = self.address_convert(pointer_list)
+        self.galactic_map_ready = True
 
     def setup_ranger_mission_hooks(self) -> None:
         """Stage the hooks so a newly loaded Ranger overlay can be patched on the first update."""
@@ -2377,8 +2377,8 @@ class Rac3Interface(GameInterface):
             self.string_table = table
         return {text_id: self.string_entries[text_id] for text_id in text_ids if text_id in self.string_entries}
 
-    def get_galactic_map_objective(self, rows_base: int) -> tuple[int, int] | None:
-        """Return the live text box state and the row it displays."""
+    def get_galactic_map_objective(self, rows_base: int) -> tuple[int, int, int] | None:
+        """Return the live text box state, selected row and widget."""
 
         def valid_pointer(address: int, size: int) -> bool:
             """Check if the pointer is a valid address"""
@@ -2408,53 +2408,40 @@ class Rac3Interface(GameInterface):
             if key != widget_id or not valid_pointer(widget, RAC3GALACTICMAP.TEXT_BOX_STATE_OFFSET + 4):
                 continue
             state = self._read32(widget + RAC3GALACTICMAP.TEXT_BOX_STATE_OFFSET, should_convert=False)
-            if not valid_pointer(state, RAC3GALACTICMAP.TEXT_SCALE_OFFSET + 4):
+            if not valid_pointer(state, RAC3GALACTICMAP.SCROLL_PHASE_OFFSET + 1):
                 continue
             primary = self._read32(state + RAC3GALACTICMAP.PRIMARY_TEXT_OFFSET, should_convert=False)
+            # Recover the source row while the widget points at our scrollable text.
+            for buffer in (RAC3INSTRUCTION.GALACTIC_MAP_FIRST, RAC3INSTRUCTION.GALACTIC_MAP_SECOND):
+                if primary == buffer + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET:
+                    primary = self._read32(buffer, should_convert=False)
+                    break
             # Also rejects removed registry entries and the initial scratch text before the map binds a row.
             row_offset = primary - RAC3GALACTICMAP.OBJECTIVE_OFFSET - rows_base
             if (0 <= row_offset < RAC3GALACTICMAP.MAX_ROWS * RAC3GALACTICMAP.ROW_SIZE and row_offset %
                 RAC3GALACTICMAP.ROW_SIZE == 0):
-                return state, rows_base + row_offset
+                return state, rows_base + row_offset, widget
         return None
 
-    def galactic_map_uses_code_cave(self) -> bool:
-        """Check whether repacking would invalidate the map's live text pointer list."""
-        if self.game_state_value != RAC3GAMESTATE.PAUSED:
-            return False
-        base = RAC3GALACTICMAP.get_rows_address(self.planet)
-        if base is None:
-            return False
-        objective = self.get_galactic_map_objective(self.address_convert(base))
-        if objective is None:
-            return False
-        state, _ = objective
-        alternate, count_and_highlight = self._read32_batch(
-            [state + RAC3GALACTICMAP.ALTERNATE_TEXT_OFFSET, state + RAC3GALACTICMAP.ALTERNATE_COUNT_OFFSET],
-            should_convert=False)
-        return (bool(count_and_highlight & 0xFFFF)
-                and RAC3INSTRUCTION.CODECAVE_START <= alternate < RAC3INSTRUCTION.CODECAVE_END)
-
-    def overwrite_planet_location_counts(self, server_locations: set[int], checked_locations: set[int]):
-        """Show enabled location progress in the Galactic Map's alternate text source."""
+    def overwrite_planet_location_counts(self, server_locations: set[int], checked_locations: set[int]) -> None:
+        """Show location counts using the primary text path, which supports scrolling."""
         if self.between_planets or self.is_reloading or self.game_state_value != RAC3GAMESTATE.PAUSED:
             return
-        pointer_list = self.galactic_map_text_pointer_list
-        if not pointer_list:
-            return
         base = RAC3GALACTICMAP.get_rows_address(self.planet)
-        if base is None:
+        version = MAP_VERSION_INDEX.get(self.current_game)
+        if not self.galactic_map_ready or base is None or version is None or self.planet not in MAP_TEXT_CALLS:
             return
         objective = self.get_galactic_map_objective(self.address_convert(base))
         if objective is None:
             return
-        state, row_address = objective
-        scale_address = state + RAC3GALACTICMAP.TEXT_SCALE_OFFSET
-        alternate, count_and_highlight = self._read32_batch(
-            [state + RAC3GALACTICMAP.ALTERNATE_TEXT_OFFSET, state + RAC3GALACTICMAP.ALTERNATE_COUNT_OFFSET],
-            should_convert=False)
-        count = count_and_highlight & 0xFFFF
-        if count and (alternate != pointer_list or count != 1):
+        state, row_address, widget = objective
+        call, setter = MAP_TEXT_CALLS[self.planet][version]
+        instruction, delay_slot, alternate = self._read32_batch(
+            [call, call + 4, state + RAC3GALACTICMAP.ALTERNATE_COUNT_OFFSET], should_convert=False)
+        if instruction not in (0x0C000000 | (setter >> 2), MAP_TEXT_PATCH):
+            return
+        # The hook depends on addu a1, v1, a1 in the delay slot to pass the selected objective.
+        if delay_slot != 0x00652821 or alternate & 0xFFFF:
             return
 
         row = self._read_bytes(row_address, 5, should_convert=False)
@@ -2468,28 +2455,71 @@ class Rac3Interface(GameInterface):
                 text = encoded
                 text_scale = scale
 
-        if self._read32(state + RAC3GALACTICMAP.PRIMARY_TEXT_OFFSET,
-                        should_convert=False) != row_address + RAC3GALACTICMAP.OBJECTIVE_OFFSET:
+        first = RAC3INSTRUCTION.GALACTIC_MAP_FIRST
+        second = RAC3INSTRUCTION.GALACTIC_MAP_SECOND
+        primary, active, flags = self._read32_batch(
+            [state + RAC3GALACTICMAP.PRIMARY_TEXT_OFFSET, RAC3INSTRUCTION.GALACTIC_MAP_ACTIVE,
+             state + RAC3GALACTICMAP.TEXT_FLAGS_OFFSET], should_convert=False)
+        original = row_address + RAC3GALACTICMAP.OBJECTIVE_OFFSET
+        if primary != original and (active not in (first, second)
+                                    or primary != active + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET):
             return
-        self._write_float(scale_address, text_scale, should_convert=False)
-        first = pointer_list + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET
-        second = first + RAC3GALACTICMAP.TEXT_BUFFER_SIZE
-        active_buffer = self._read32(pointer_list, should_convert=False) if count else 0
-        if (active_buffer not in (first, second)
-            or self._read_bytes(active_buffer, len(text), should_convert=False) != text):
-            target = second if active_buffer == first else first
-            # Publish the pointer only once the buffer is ready, in the existing ordered write batch.
-            self._write_bytes(target, text, should_convert=False)
-            self._write32(pointer_list, target, should_convert=False)
-        if not count:
-            self._write32(state + RAC3GALACTICMAP.ALTERNATE_TEXT_OFFSET, pointer_list, should_convert=False)
-            self._write16(state + RAC3GALACTICMAP.ALTERNATE_HIGHLIGHT_OFFSET, 0xFFFF, should_convert=False)
-            self._write16(state + RAC3GALACTICMAP.ALTERNATE_COUNT_OFFSET, 1, should_convert=False)
+        if instruction != MAP_TEXT_PATCH:
+            self._write_bytes(RAC3INSTRUCTION.GALACTIC_MAP_HOOK, map_text_hook(setter), should_convert=False)
+        # The game measures two lines slightly taller than the panel even when both fit.
+        text_flags = RAC3GALACTICMAP.TEXT_FLAGS
+        extra_lines = text.count(b"\x01") + 1 - RAC3GALACTICMAP.VISIBLE_LINES
+        if extra_lines > 0:
+            text_flags = RAC3GALACTICMAP.SCROLL_FLAGS
+        if (flags & 0xFFFF) != text_flags or primary == original:
+            self._write_float(widget + RAC3GALACTICMAP.WIDGET_Y_OFFSET, RAC3GALACTICMAP.WIDGET_Y, should_convert=False)
+            self._write_float(widget + RAC3GALACTICMAP.WIDGET_HEIGHT_OFFSET,
+                              RAC3GALACTICMAP.WIDGET_HEIGHT, should_convert=False)
+            self._write_float(state + RAC3GALACTICMAP.TEXT_SCALE_OFFSET, text_scale, should_convert=False)
+            self._write16(state + RAC3GALACTICMAP.SCROLL_DELAY_OFFSET,
+                          RAC3GALACTICMAP.SCROLL_DELAY, should_convert=False)
+            self._write16(state + RAC3GALACTICMAP.TEXT_FLAGS_OFFSET, text_flags, should_convert=False)
+        payload = pack("<I", original) + row[:4] + text
+        if (active not in (first, second)
+            or self._read_bytes(active, len(payload), should_convert=False) != payload):
+            target = second if active == first else first
+            # Publish only after the row, planet and complete string are in the inactive buffer.
+            self._write_bytes(target, payload, should_convert=False)
+            self._write32(RAC3INSTRUCTION.GALACTIC_MAP_ACTIVE, target, should_convert=False)
+        elif extra_lines > 0 and primary == active + RAC3GALACTICMAP.TEXT_BUFFER_OFFSET:
+            self.hold_galactic_map_scroll(state, extra_lines)
+        if instruction != MAP_TEXT_PATCH:
+            self._write32(call, MAP_TEXT_PATCH, should_convert=False)
+
+    def hold_galactic_map_scroll(self, state: int, extra_lines: int) -> None:
+        """Enter the map widget's end delay as soon as the last two lines fit."""
+        phase = state + RAC3GALACTICMAP.SCROLL_PHASE_OFFSET
+        if self._read8(phase, should_convert=False) != RAC3GALACTICMAP.SCROLL_MOVING:
+            return
+
+        line_height = RAC3GALACTICMAP.LINE_HEIGHT_NTSC
+        if self.current_game == RAC3VERSION.EU_ID:
+            line_height = RAC3GALACTICMAP.LINE_HEIGHT_PAL
+        end = -extra_lines * line_height
+        offset = state + RAC3GALACTICMAP.SCROLL_Y_OFFSET
+        if self._read_float(offset, should_convert=False) <= end:
+            # Clamp any movement since the last client update. The game counts down and restarts the scroll.
+            self._write_float(offset, end, should_convert=False)
+            self._write16(state + RAC3GALACTICMAP.SCROLL_COUNTER_OFFSET,
+                          RAC3GALACTICMAP.SCROLL_HOLD_FRAMES, should_convert=False)
+            self._write8(phase, RAC3GALACTICMAP.SCROLL_HOLD, should_convert=False)
+
+    def update_in_logic_locations(self, locations: list[str]) -> bool:
+        """Cache Universal Tracker's latest reachable locations for the Galactic Map."""
+        self.in_logic_locations = set(locations)
+        return True
 
     def format_galactic_map_counts(self, region: str, server_locations: set[int],
                                    checked_locations: set[int]) -> tuple[str, float]:
         """Build the destination's progress text and its font scale."""
         counts: dict[str, tuple[int, int]] = {}
+        reachable = self.in_logic_locations
+        in_logic = 0
         for ap_code in server_locations:
             name = LOCATION_FROM_AP_CODE.get(ap_code)
             if name is None:
@@ -2519,6 +2549,8 @@ class Rac3Interface(GameInterface):
                     group = RAC3LOCATIONGROUP.COLLECTIBLES
             checked, total = counts.get(group, (0, 0))
             collected = ap_code in checked_locations or name in self.checked_locations
+            if not collected and reachable is not None and name in reachable:
+                in_logic += 1
             counts[group] = (checked + int(collected), total + 1)
 
         checked, total = 0, 0
@@ -2530,7 +2562,7 @@ class Rac3Interface(GameInterface):
             total += group_total
             if group_total:
                 secondary_counts.append((group, group_checked, group_total))
-        return format_planet_location_counts(checked, total, secondary_counts)
+        return format_planet_location_counts(checked, total, secondary_counts, in_logic if reachable is not None else None)
 
     def overwrite_challenge_descriptions(self) -> bool:
         """Queue challenge reward texts and report whether any pointers need updating."""

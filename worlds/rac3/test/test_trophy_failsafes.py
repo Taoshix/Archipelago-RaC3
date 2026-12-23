@@ -50,6 +50,21 @@ class TestTrophyFailsafes(TestCase):
         self.game.get_checked_location_codes([])
         self.assertFalse(self.game.write_batcher)
 
+    def test_nanofinder_requires_200_nanotech_and_only_awards_once(self):
+        self.game.max_health = 199
+        self.game.get_checked_location_codes([])
+        self.assertFalse(self.game.write_batcher)
+
+        self.game.max_health = 200
+        self.game.get_checked_location_codes([])
+        self.assertEqual(self.game.write_batcher, {(RAC3STATUS.NANO_FINDER_TROPHY, self.game.DataType.INT8): 1})
+
+        self.game.discard_pending_writes()
+        self.memory[RAC3STATUS.NANO_FINDER_TROPHY] = 1
+        code = RAC3_LOCATION_DATA_TABLE[RAC3TROPHY.PHOENIX_NANO_FINDER].AP_CODE
+        self.assertEqual(self.game.get_checked_location_codes([code]), [code])
+        self.assertFalse(self.game.write_batcher)
+
     def test_replayed_missions_award_both_without_trophy_locations(self):
         # The game checks nonzero win counts, including even counts after a replay.
         self.memory.update(dict.fromkeys(range(0x0014276E, 0x0014278D), 2))
@@ -99,6 +114,7 @@ class TestTrophyFailsafes(TestCase):
         self.assertFalse(self.game.write_batcher)
 
     def test_wait_for_stable_gameplay(self):
+        self.game.max_health = 200
         self.game.skillpoints = 30
         self.memory.update(dict.fromkeys(self.bolts, 1))
         self.memory.update(dict.fromkeys(MISSION_COUNTS.values(), 1))

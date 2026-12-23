@@ -1632,6 +1632,10 @@ class Rac3Interface(GameInterface):
         if self.skillpoints == 30 and not byte_values[RAC3STATUS.SKILL_MASTER_TROPHY]:
             self._write8(RAC3STATUS.SKILL_MASTER_TROPHY, 1)
 
+        # Restoring 200 Nanotech from a server save skips the game's level-up check.
+        if self.max_health == 200 and not byte_values[RAC3STATUS.NANO_FINDER_TROPHY]:
+            self._write8(RAC3STATUS.NANO_FINDER_TROPHY, 1)
+
         # Titanium Collector always uses the 40 vanilla pickups, even with randomized Titanium Bolt items.
         if not byte_values[RAC3STATUS.TITANIUM_COLLECTOR_TROPHY]:
             if all(self.location_flags_set(location, byte_values) for location in TITANIUM_BOLT_LOCATIONS):

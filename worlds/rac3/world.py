@@ -108,13 +108,17 @@ class RaC3World(World):
             self.options.goal_tbolts.value -= 1  # CC Tbolt
             rac3_logger.info(f"Player: {self.player_name} had their required titanium bolts reduced to "
                              f"{self.options.goal_tbolts.value} because of locked Command Center")
+        if self.options.goal_museum.value:
+            if not self.options.ngplus_items.value:
+                self.options.ngplus_items.value = self.options.ngplus_items.option_true
+                rac3_logger.info(f"Player: {self.player_name} had New Game+ Items enabled for the Museum goal")
+            if not self.options.ngplus_start.value:
+                self.options.ngplus_start.value = self.options.ngplus_start.option_enabled
+                rac3_logger.info(f"Player: {self.player_name} had New Game+ Start enabled for the Museum goal")
         if self.options.goal_nano.value > 100 and not self.options.ngplus_start.value:
             self.options.goal_nano.value = 100
             rac3_logger.info(f"Player: {self.player_name} had their required nanotech reduced to 100 "
                              f"because New Game+ start is disabled")
-        if self.options.goal_museum.value and not self.options.ngplus_items.value:
-            self.options.ngplus_items.value = self.options.ngplus_items.option_true
-            rac3_logger.info(f"Player: {self.player_name} had New Game+ Items enabled for the Museum goal")
         return
 
     def create_item(self, name: str) -> Item:

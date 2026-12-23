@@ -31,7 +31,8 @@ from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_d
                                              non_prog_weapon_data, PROG_TO_NAME_DICT, quick_selectable_data,
                                              RAC3_ITEM_DATA_TABLE, trap_magnitude_data, vidcomic_data)
 from worlds.rac3.constants.data.location import (LOCATION_FROM_AP_CODE, LOCATION_TO_INFOBOT_FLAG,
-                                                 RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, REGION_TO_INFOBOT_LOCATION)
+                                                 RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, REGION_TO_INFOBOT_LOCATION,
+                                                 TITANIUM_BOLT_LOCATIONS)
 from worlds.rac3.constants.data.position import RAC3POSITIONDATA
 from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET, PLANET_FROM_INFOBOT, RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.ship_slot import RAC3_SHIP_DATA_TABLE
@@ -1611,13 +1612,32 @@ class Rac3Interface(GameInterface):
         for ap_code in ap_codes:
             location = LOCATION_FROM_AP_CODE[ap_code]
             checks[ap_code] = (location, self.location_check_override(location))
-        byte_values = self.read_location_bytes(
-            RAC3_LOCATION_DATA_TABLE[location] for location, checked in checks.values() if checked is None
-        )
+        locations = [RAC3_LOCATION_DATA_TABLE[location] for location, checked in checks.values() if checked is None]
+        check_trophies = (self.game_state_value == RAC3GAMESTATE.UNPAUSED
+                          and not self.between_planets and not self.is_reloading)
+        if check_trophies:
+            locations.extend(TITANIUM_BOLT_LOCATIONS)
+            locations.append(RAC3_LOCATION_DATA_TABLE[RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR])
+            locations.append(RAC3_LOCATION_DATA_TABLE[RAC3TROPHY.PHOENIX_SKILL_MASTER])
+
+        byte_values = self.read_location_bytes(locations)
+        if check_trophies:
+            self.check_trophy_failsafes(byte_values)
+
         return [
             ap_code for ap_code, (location, checked) in checks.items()
             if self.record_location_check(location, checked, byte_values)
         ]
+
+    def check_trophy_failsafes(self, byte_values: dict[int, int]) -> None:
+        """Restoring flags and buying Infernox can bypass the game's trophy checks."""
+        if self.skillpoints == 30 and not byte_values[RAC3STATUS.SKILL_MASTER_TROPHY]:
+            self._write8(RAC3STATUS.SKILL_MASTER_TROPHY, 1)
+
+        # Titanium Collector always uses the 40 vanilla pickups, even with randomized Titanium Bolt items.
+        if not byte_values[RAC3STATUS.TITANIUM_COLLECTOR_TROPHY]:
+            if all(self.location_flags_set(location, byte_values) for location in TITANIUM_BOLT_LOCATIONS):
+                self._write8(RAC3STATUS.TITANIUM_COLLECTOR_TROPHY, 1)
 
     def location_check_override(self, location: str) -> bool | None:
         """Return a known or special-case result, or None when the location needs its memory flags."""
@@ -1711,9 +1731,7 @@ class Rac3Interface(GameInterface):
         if self.options.titanium_bolts:
             return self.UnlockItem[RAC3ITEM.TITANIUM_BOLT]
         locations = [
-            loc_data for name, loc_data in RAC3_LOCATION_DATA_TABLE.items()
-            if RAC3TAG.T_BOLT in loc_data.TAGS and name != RAC3TROPHY.PHOENIX_TITANIUM_COLLECTOR
-               and name not in self.collected_tbolt_locations
+            location for location in TITANIUM_BOLT_LOCATIONS if location.NAME not in self.collected_tbolt_locations
         ]
         byte_values = self.read_location_bytes(locations)
         for location in locations:

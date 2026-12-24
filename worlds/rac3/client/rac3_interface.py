@@ -194,6 +194,7 @@ class Rac3Interface(GameInterface):
     new_planet: bool = True
     transporter_fixed: bool = False
     sewer_gravity_boots_enabled: bool = True
+    ratchet_one_hp_at_generation: bool = False
     player_type: str = RAC3PLAYERTYPE.RATCHET
     player_pos: RAC3POSITIONDATA
     vehicle: int = 0
@@ -547,7 +548,9 @@ class Rac3Interface(GameInterface):
         self.options.nanotech_limitation = slot_data[RAC3OPTION.NANOTECH_LIMITATION]
         self.options.weapon_vendors = slot_data[RAC3OPTION.WEAPON_VENDORS]
         self.options.filler_weight = slot_data[RAC3OPTION.FILLER_WEIGHT]
-        self.options.one_hp_challenge = slot_data[RAC3OPTION.ONE_HP_CHALLENGE]
+        # /one_hp only changes gameplay. Omega Arsenal uses the original slot setting.
+        self.options.one_hp_challenge = slot_data[RAC3OPTION.ONE_HP_CHALLENGE].copy()
+        self.ratchet_one_hp_at_generation = bool(self.options.one_hp_challenge.get(RAC3PLAYERTYPE.RATCHET, False))
         self.options.clank_options = slot_data[RAC3OPTION.CLANK_OPTIONS]
         self.options.ship_vendor = slot_data[RAC3OPTION.SHIP_VENDOR]
         self.options.armor_vendor = slot_data[RAC3OPTION.ARMOR_VENDOR]
@@ -3515,9 +3518,11 @@ class Rac3Interface(GameInterface):
             if self.options.ngplus_start < 2:
                 self._write8(RAC3STATUS.MULTIPLIER, 0)
 
-        # award omega arsenal trophy if all 8 weapon levels are unlocked with ng+ items on and level 5 for ry3no
+        # Award Omega Arsenal once all required weapons reach their maximum level.
         if self.options.ngplus_items and self.weapon_levels:
             for weapon_name, level in self.weapon_levels.items():
+                if weapon_name == RAC3ITEM.SHIELD_CHARGER and self.ratchet_one_hp_at_generation:
+                    continue
                 if weapon_name == RAC3ITEM.RY3N0:
                     if level < self.ryno or (self.options.progressive_weapons
                                              and self.UnlockItem[weapon_name] < 5):

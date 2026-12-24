@@ -22,6 +22,7 @@ from worlds.rac3.constants.locations.trophies import RAC3TROPHY
 from worlds.rac3.constants.locations.vendors import RAC3VENDORLOCATION
 from worlds.rac3.constants.locations.weapon_levels import RAC3WEAPONLEVEL
 from worlds.rac3.constants.options import RAC3OPTION
+from worlds.rac3.constants.player_type import RAC3PLAYERTYPE
 from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.shortcuts import RAC3SHORTCUTS
 from worlds.rac3.locations import get_completion_location_names, get_goal_planet_events, location_groups
@@ -263,6 +264,14 @@ def set_rules(world: "RaC3World") -> None:
     )
     vr_wrench = mega_wrench if ngplus_enabled else wrench
 
+    # Ratchet's 1 HP Challenge removes Shield Charger ammo.
+    omega_shield_charger = True_()
+    if not world.options.one_hp_challenge.value.get(RAC3PLAYERTYPE.RATCHET, False):
+        omega_shield_charger = Or(
+            Has(RAC3ITEM.PROGRESSIVE_SHIELD_CHARGER, 8, options=PROGRESSIVE_WEAPONS),
+            HasAll(RAC3ITEM.SHIELD_CHARGER, RAC3ITEM.MEGA_TESLA_BARRIER_UPGRADE, options=NON_PROGRESSIVE_WEAPONS),
+        )
+
     region_rules_dict: dict[str, Rule["RaC3World"]] = {
 
         # Intro Florana
@@ -457,7 +466,6 @@ def set_rules(world: "RaC3World") -> None:
                         RAC3ITEM.PROGRESSIVE_QWACK_O_RAY: 8,
                         RAC3ITEM.PROGRESSIVE_MINI_TURRET: 8,
                         RAC3ITEM.PROGRESSIVE_LAVA_GUN: 8,
-                        RAC3ITEM.PROGRESSIVE_SHIELD_CHARGER: 8,
                         RAC3ITEM.PROGRESSIVE_BOUNCER: 8,
                         RAC3ITEM.PROGRESSIVE_PLASMA_COIL: 8,
                         RAC3ITEM.PROGRESSIVE_RY3N0: 5,
@@ -477,13 +485,13 @@ def set_rules(world: "RaC3World") -> None:
                         RAC3ITEM.MEGA_MULTI_DISC_GUN_UPGRADE, RAC3ITEM.RIFT_INDUCER, RAC3ITEM.MEGA_RIFT_RIPPER_UPGRADE,
                         RAC3ITEM.QWACK_O_RAY, RAC3ITEM.MEGA_QWACK_O_BLITZER_UPGRADE, RAC3ITEM.MINI_TURRET,
                         RAC3ITEM.MEGA_MEGATURRET_GLOVE_UPGRADE, RAC3ITEM.LAVA_GUN,
-                        RAC3ITEM.MEGA_LIQUID_NITROGEN_GUN_UPGRADE, RAC3ITEM.SHIELD_CHARGER,
-                        RAC3ITEM.MEGA_TESLA_BARRIER_UPGRADE, RAC3ITEM.BOUNCER, RAC3ITEM.MEGA_HEAVY_BOUNCER_UPGRADE,
-                        RAC3ITEM.PLASMA_COIL, RAC3ITEM.MEGA_PLASMA_STORM_UPGRADE, RAC3ITEM.RY3N0,
+                        RAC3ITEM.MEGA_LIQUID_NITROGEN_GUN_UPGRADE, RAC3ITEM.BOUNCER,
+                        RAC3ITEM.MEGA_HEAVY_BOUNCER_UPGRADE, RAC3ITEM.PLASMA_COIL,
+                        RAC3ITEM.MEGA_PLASMA_STORM_UPGRADE, RAC3ITEM.RY3N0,
                     ),
                     options=NON_PROGRESSIVE_WEAPONS,
                 ),
-            ),
+            ) & omega_shield_charger,
 
         # RAC3VENDOR.MARCADIA_HYDRA
         # RAC3TBOLT.MARCADIA_POOL

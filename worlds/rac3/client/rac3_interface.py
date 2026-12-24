@@ -64,7 +64,8 @@ from worlds.rac3.constants.locations.challenge_description import (
     GAUNTLET_DESCRIPTORS, NATION_CHALLENGE_SIZE, NATION_CHALLENGE_TABLE, VR_TRAINING_DESCRIPTION, VR_TRAINING_NAME,
     VR_TRAINING_NAME_ADDRESS
 )
-from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
+from worlds.rac3.constants.locations.general import (GRAND_PRIZE_BOUT_LOCATIONS, MISSION_COUNTS, RAC3LOCATION,
+                                                     SHARED_FLAG_LOCATIONS, STARPORT_END_LOCATIONS)
 from worlds.rac3.constants.locations.groups import RAC3LOCATIONGROUP
 from worlds.rac3.constants.locations.tags import RAC3TAG
 from worlds.rac3.constants.locations.vendors import MEGA_WEAPON_VENDOR_LOCATIONS, RAC3VENDORLOCATION
@@ -752,7 +753,14 @@ class Rac3Interface(GameInterface):
         """Record collected locations and restore the flags that can safely be set in game."""
         checks: dict[int, set[int]] = {}
 
-        for location in locations:
+        # A partial !collect or /send_location must leave the other rewards obtainable in game.
+        collected = self.checked_locations | locations
+        to_restore = locations.copy()
+        for group in SHARED_FLAG_LOCATIONS:
+            if not group.issubset(collected):
+                to_restore.difference_update(group)
+
+        for location in to_restore:
             # Restoring these rewards after !collect would also check off their prerequisites.
             if location in (RAC3LOCATION.BLACKWATER_CITY_COMPLETE, RAC3LOCATION.SKIDD_CAPTURED,
                             RAC3LOCATION.PHOENIX_GRAND_PRIZE):
@@ -2799,8 +2807,8 @@ class Rac3Interface(GameInterface):
                 self._write8(0x001426E8, 1)  # Todo: Take Qwark to Cage Mission
 
                 # Failsafe for return to phoenix after grand prize bout
-                if RAC3LOCATION.NATION_GRAND_PRIZE_BOUT in self.checked_locations:
-                    self._write8(0x0014276F, 1)
+                if GRAND_PRIZE_BOUT_LOCATIONS.issubset(self.checked_locations):
+                    self._write8(MISSION_COUNTS[RAC3LOCATION.NATION_GRAND_PRIZE_BOUT], 1)
 
             if self.planet != RAC3REGION.ZELDRIN_STARPORT and not self._read8(RAC3STATUS.ZELDRIN_END_LEVIATHAN):
                 self._write8(RAC3STATUS.ZELDRIN_START_LEVIATHAN, 0)
@@ -2931,7 +2939,7 @@ class Rac3Interface(GameInterface):
             self._write8(gadget_data[RAC3ITEM.NANO_PAK].UNLOCK_ADDRESS, 0)
 
         if ((self.UnlockItem[RAC3ITEM.BOLT_GRABBER] or self.UnlockItem[RAC3ITEM.BOX_BREAKER])
-            and RAC3LOCATION.ZELDRIN_STARPORT_BOLT_GRABBER not in self.checked_locations
+            and not STARPORT_END_LOCATIONS.issubset(self.checked_locations)
             and self.planet == RAC3REGION.ZELDRIN_STARPORT):
             self._write8(gadget_data[RAC3ITEM.BOLT_GRABBER].UNLOCK_ADDRESS, 0)
             self._write8(gadget_data[RAC3ITEM.BOX_BREAKER].UNLOCK_ADDRESS, 0)

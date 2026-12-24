@@ -16,6 +16,7 @@ from worlds.rac3.constants.data.location import LOCATION_FROM_AP_CODE, RAC3_LOCA
 from worlds.rac3.constants.data.region import RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.vendorslot import (ITEM_TO_ARMOR_VENDOR_LOCATION, ITEM_TO_WEAPON_VENDOR_LOCATION,
                                                    SHIP_VENDOR_INVENTORY)
+from worlds.rac3.constants.game_state import RAC3GAMESTATE
 from worlds.rac3.constants.input import RAC3INPUT
 from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.locations.challenge_description import CHALLENGE_REWARD_CONDITIONS
@@ -439,7 +440,8 @@ async def handle_checked_locations(ctx: "Context") -> None:
 
     # /send_location and !collect can check locations without the game ever setting their flags.
     if (ctx.sync_checked_locations and ctx.save_file_identity == ctx.connected_identity
-            and not ctx.game_interface.between_planets):
+            and not ctx.game_interface.between_planets and not ctx.game_interface.is_reloading
+            and ctx.game_interface.game_state_value != RAC3GAMESTATE.PLANET_CHANGE):
         checks = {LOCATION_FROM_AP_CODE[code] for code in ctx.checked_locations if code in LOCATION_FROM_AP_CODE}
         checks.difference_update(ctx.game_interface.checked_locations)
         if checks:

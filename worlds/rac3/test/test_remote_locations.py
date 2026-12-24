@@ -10,6 +10,7 @@ from worlds.rac3.client.rac3_interface import Rac3Interface
 from worlds.rac3.constants.data.item import gadget_data
 from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE
 from worlds.rac3.constants.data.position import RAC3POSITIONDATA
+from worlds.rac3.constants.game_state import RAC3GAMESTATE
 from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.progress_flag import RAC3PROGRESSFLAG
@@ -116,13 +117,25 @@ class TestRemoteLocations(IsolatedAsyncioTestCase):
         for item in (RAC3ITEM.BOLT_GRABBER, RAC3ITEM.BOX_BREAKER):
             self.assertEqual(self.game.write_batcher[gadget_data[item].UNLOCK_ADDRESS, self.game.DataType.INT8], 0)
 
-    async def test_restore_once_after_planet_change(self):
-        self.game.between_planets = True
+    async def test_restore_once_after_planet_change_or_reload(self):
         await self.room_update(RAC3LOCATION.AQUATOS_BASE)
+        for between_planets, reloading, state in (
+            (True, 0, RAC3GAMESTATE.UNPAUSED),
+            (False, 0, RAC3GAMESTATE.PLANET_CHANGE),
+            (False, 1, RAC3GAMESTATE.UNPAUSED),
+        ):
+            self.game.between_planets = between_planets
+            self.game.is_reloading = reloading
+            self.game.game_state_value = state
+            await handle_checked_locations(self.ctx)
+            self.assertTrue(self.ctx.sync_checked_locations)
+            self.assertFalse(self.game.checked_locations)
+            self.game.pypine.batch_write.assert_not_called()
+
+        self.game.is_reloading = 0
+        self.game.pypine.batch_read_int8.side_effect = lambda addresses: [0] * len(addresses)
         await handle_checked_locations(self.ctx)
-        self.assertFalse(self.game.checked_locations)
-        self.game.between_planets = False
-        await handle_checked_locations(self.ctx)
+        self.assertFalse(self.ctx.sync_checked_locations)
         await self.room_update(RAC3LOCATION.AQUATOS_BASE)
         await handle_checked_locations(self.ctx)
         self.game.pypine.batch_write.assert_called_once()

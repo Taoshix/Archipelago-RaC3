@@ -266,6 +266,7 @@ class Rac3Interface(GameInterface):
     visited_planets: set[str] = set()
     weapon_vendor_items: list[str] = []
     armor_vendor_items: list[str] = []
+    mega_weapon_vendor_locations: dict[str, str] = MEGA_WEAPON_VENDOR_LOCATIONS
     mega_weapon_vendor_items: list[str] = []
     mega_vendor_patched: bool = False
     vendor_type: RAC3VENDORTYPE | None = None
@@ -548,9 +549,13 @@ class Rac3Interface(GameInterface):
         self.options.nanotech_limitation = slot_data[RAC3OPTION.NANOTECH_LIMITATION]
         self.options.weapon_vendors = slot_data[RAC3OPTION.WEAPON_VENDORS]
         self.options.filler_weight = slot_data[RAC3OPTION.FILLER_WEIGHT]
-        # /one_hp only changes gameplay. Omega Arsenal uses the original slot setting.
+        # /one_hp only changes gameplay. Omega Arsenal and the Mega vendor use the original slot setting.
         self.options.one_hp_challenge = slot_data[RAC3OPTION.ONE_HP_CHALLENGE].copy()
         self.ratchet_one_hp_at_generation = bool(self.options.one_hp_challenge.get(RAC3PLAYERTYPE.RATCHET, False))
+        self.mega_weapon_vendor_items = []
+        self.mega_weapon_vendor_locations = MEGA_WEAPON_VENDOR_LOCATIONS.copy()
+        if self.ratchet_one_hp_at_generation:
+            del self.mega_weapon_vendor_locations[RAC3ITEM.SHIELD_CHARGER]
         self.options.clank_options = slot_data[RAC3OPTION.CLANK_OPTIONS]
         self.options.ship_vendor = slot_data[RAC3OPTION.SHIP_VENDOR]
         self.options.armor_vendor = slot_data[RAC3OPTION.ARMOR_VENDOR]
@@ -2208,7 +2213,7 @@ class Rac3Interface(GameInterface):
 
                     if self.options.ngplus_vendors and self.mega_vendor_patched:
                         self.mega_weapon_vendor_items = [
-                            weapon for weapon, location in MEGA_WEAPON_VENDOR_LOCATIONS.items()
+                            weapon for weapon, location in self.mega_weapon_vendor_locations.items()
                             if location not in self.checked_locations
                                and self.UnlockItem[weapon]
                                and self.weapon_levels.get(weapon, 1) >= 5
@@ -2222,7 +2227,7 @@ class Rac3Interface(GameInterface):
                     new_inventory.append(RAC3WEAPONVENDORSLOTDATA(memcard=1))
                 self.overwrite_vendor_item_names(randomized_items, ITEM_TO_WEAPON_VENDOR_LOCATION)
                 self.overwrite_vendor_item_names(
-                    self.mega_weapon_vendor_items, MEGA_WEAPON_VENDOR_LOCATIONS, MEGA_VENDOR_NAME_TEXT_IDS)
+                    self.mega_weapon_vendor_items, self.mega_weapon_vendor_locations, MEGA_VENDOR_NAME_TEXT_IDS)
             case RAC3VENDORTYPE.ARMOR:
                 if not self.options.armor_vendor:
                     return
@@ -2755,7 +2760,8 @@ class Rac3Interface(GameInterface):
 
                 vendor_locations = [ITEM_TO_WEAPON_VENDOR_LOCATION[item] for item in filtered_items if
                                     item in ITEM_TO_WEAPON_VENDOR_LOCATION]
-                vendor_locations.extend(MEGA_WEAPON_VENDOR_LOCATIONS[item] for item in self.mega_weapon_vendor_items)
+                vendor_locations.extend(self.mega_weapon_vendor_locations[item]
+                                        for item in self.mega_weapon_vendor_items)
                 vendor_location_apcodes = [RAC3_LOCATION_DATA_TABLE[loc].AP_CODE for loc in vendor_locations]
             case RAC3VENDORTYPE.ARMOR:
                 if not self.options.armor_vendor or not self.options.scout_vendors.get(RAC3VENDORNAME.ARMOR, False):

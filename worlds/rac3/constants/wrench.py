@@ -4,6 +4,7 @@ from worlds.rac3.constants.function import (EQUIP_WRENCH_OFFSET_JP, EQUIP_WRENCH
                                             RAC3FUNCTION, SWING_WRENCH_OFFSET_JP, SWING_WRENCH_OFFSET_NTSC,
                                             SWING_WRENCH_OFFSET_PAL, WRENCH_FUNCTION_OFFSET_JP,
                                             WRENCH_FUNCTION_OFFSET_NTSC, WRENCH_FUNCTION_OFFSET_PAL)
+from worlds.rac3.constants.region import RAC3REGION
 from worlds.rac3.constants.version import RAC3VERSION
 
 
@@ -30,14 +31,31 @@ class RAC3WRENCH:
     ORIGINAL_INSTRUCTION_VALUE = 0xA0620009
     PATCHED_INSTRUCTION_VALUE = 0x00000000  # Disable only the automatic Nanotech-to-wrench variant store.
     ORIGINAL_SWING_VALUE = 0x24020009
+    ORIGINAL_THROW_VALUE = 0x54620006  # bnel v1,v0,+6 skips the crouch throw unless the held item is the wrench.
     ORIGINAL_EQUIP_VALUE = 0x908228CA
     ORIGINAL_HOLD_VALUE = 0x24040009
 
     PATCHED_SWING_VALUE = 0x24020000
+    PATCHED_THROW_VALUE = 0x10000006  # Always branch past the change to the wrench throw state.
     PATCHED_EQUIP_VALUE = 0x24020001  # addiu v0,zero,1: always skip automatic wrench selection.
     PATCHED_HOLD_VALUE = 0x24040000
 
-    # todo: Research and write the offsets in their determined file
+    # Distance from the swing check to the crouch throw branch (NTSC-U/NTSC-J, PAL).
+    CROUCH_THROW_OFFSETS: dict[str, tuple[int, int]] = {
+        RAC3REGION.FLORANA: (0x4FA4, 0x5014),
+        RAC3REGION.STARSHIP_PHOENIX: (0x521C, 0x528C),
+        RAC3REGION.MARCADIA: (0x4958, 0x49C0),
+        RAC3REGION.AQUATOS: (0x47F8, 0x4864),
+        RAC3REGION.TYHRRANOSIS: (0x4F6C, 0x4FDC),
+        RAC3REGION.QWARKS_HIDEOUT: (0x4A58, 0x4AC8),
+        RAC3REGION.AQUATOS_BASE: (0x4730, 0x4798),
+    }
+
+    @staticmethod
+    def get_crouch_throw_offset(planet: str, game_id: str) -> int:
+        """Most planets share the same layout for these two Hero functions."""
+        ntsc, pal = RAC3WRENCH.CROUCH_THROW_OFFSETS.get(planet, (0x517C, 0x51EC))
+        return pal if game_id == RAC3VERSION.EU_ID else ntsc
 
     @staticmethod
     def get_wrench_addresses(planet: str, game_id: str = '') -> tuple[int, int, int] | None:

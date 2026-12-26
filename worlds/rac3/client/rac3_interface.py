@@ -1671,11 +1671,12 @@ class Rac3Interface(GameInterface):
         if location in self.checked_locations:
             return True
         loc_data: RAC3LOCATIONDATA = RAC3_LOCATION_DATA_TABLE[location]
-        if (not loc_data  # Ignore locations we don't have data for
-            or location == RAC3LOCATION.COMMAND_CENTER_INFOBOT  # Handle CC unlock elsewhere
-            or self.weapon_demo and RAC3_ITEM_DATA_TABLE[  # Prevent sending weapon purchases by testing a weapon in VR
-                ITEM_NAME_FROM_ID[self.weapon_demo]].UNLOCK_ADDRESS_2 == loc_data.CHECK_ADDRESS):
+        if not loc_data or location == RAC3LOCATION.COMMAND_CENTER_INFOBOT:
             return False
+        # A weapon trial may already be running when the client applies the Phoenix patch.
+        if self.weapon_demo and location in WEAPON_VENDOR_LOCATION_TO_ITEM:
+            if WEAPON_VENDOR_LOCATION_TO_ITEM[location] == ITEM_NAME_FROM_ID.get(self.weapon_demo):
+                return False
         if self.options.weapon_level_locations and RAC3TAG.WEAPON_LEVEL in loc_data.TAGS:
             weapon_id = loc_data.CHECK_ADDRESS[0].VALUE
             weapon_level = RAC3_ITEM_DATA_TABLE[ITEM_NAME_FROM_ID.get(weapon_id, RAC3ITEM.SHOCK_CANNON_V8)].LEVEL
@@ -2793,7 +2794,19 @@ class Rac3Interface(GameInterface):
     ##################
 
     def sequence_break(self) -> None:
-        """Checks the current planet and unsets any planet access flags that would interfere with location collecting"""
+        """Recover missed checks and clear planet access flags that interfere with location collection."""
+        # Veldin cannot be replayed if the final mission check was missed on departure.
+        if (RAC3LOCATION.VELDIN_SAVE_VELDIN not in self.checked_locations
+            and RAC3LOCATION.VELDIN_FIRST_RANGER in self.checked_locations
+            and RAC3LOCATION.VELDIN_SECOND_RANGER in self.checked_locations
+            and self.planet not in (RAC3REGION.VELDIN, RAC3REGION.MENU, RAC3REGION.GALAXY)
+            and self.game_state_value == RAC3GAMESTATE.UNPAUSED and not self.between_planets and not self.is_reloading
+            and not self.options.shortcuts.get(RAC3SHORTCUTS.VELDIN_SKIP, False)):
+            # Friend of the Rangers also checks this win count. Preserve an existing count.
+            if not self._read8(RAC3STATUS.VELDIN_COMPLETE):
+                self._write8(RAC3STATUS.VELDIN_COMPLETE, 1)
+            self.checked_locations.add(RAC3LOCATION.VELDIN_SAVE_VELDIN)
+
         infobot_location = REGION_TO_INFOBOT_LOCATION.get(self.planet, None)
         if infobot_location is not None and infobot_location in LOCATION_TO_INFOBOT_FLAG:
             infobot_flag = LOCATION_TO_INFOBOT_FLAG[infobot_location]
@@ -3079,14 +3092,10 @@ class Rac3Interface(GameInterface):
 
         wrench_equip = wrench_addresses[1] + RAC3WRENCH.EQUIP_WRENCH_ADDRESS_OFFSET
         wrench_swing = wrench_addresses[2] + RAC3WRENCH.SWING_WRENCH_ADDRESS_OFFSET
+        wrench_throw = wrench_swing + RAC3WRENCH.get_crouch_throw_offset(self.planet, self.current_game)
         equip_instruction = self._read32(wrench_equip)
         swing_instruction = self._read32(wrench_swing)
-        should_restore_wrench = (prog_wrench > 0 and
-                                 (equip_instruction == RAC3WRENCH.PATCHED_EQUIP_VALUE or
-                                  swing_instruction == RAC3WRENCH.PATCHED_SWING_VALUE))
-
-        if write_wrench_lvl_instruction == RAC3WRENCH.ORIGINAL_INSTRUCTION_VALUE or should_restore_wrench:
-            self._write8(RAC3STATUS.WRENCH_LEVEL, target_level)
+        throw_instruction = self._read32(wrench_throw)
 
         if write_wrench_lvl_instruction == RAC3WRENCH.ORIGINAL_INSTRUCTION_VALUE:
             self._write32(wrench_instruction, RAC3WRENCH.PATCHED_INSTRUCTION_VALUE)
@@ -3096,6 +3105,9 @@ class Rac3Interface(GameInterface):
                 self._write32(wrench_equip, RAC3WRENCH.PATCHED_EQUIP_VALUE)
             if swing_instruction == RAC3WRENCH.ORIGINAL_SWING_VALUE:
                 self._write32(wrench_swing, RAC3WRENCH.PATCHED_SWING_VALUE)
+            # Wrench Beatdown forces the wrench into Ratchet's hand. Crouch throws bypass the swing check.
+            if throw_instruction == RAC3WRENCH.ORIGINAL_THROW_VALUE:
+                self._write32(wrench_throw, RAC3WRENCH.PATCHED_THROW_VALUE)
             wrench_id = RAC3_ITEM_DATA_TABLE[RAC3ITEM.WRENCH].ID
             if self._read8(RAC3STATUS.HELD_ITEM) == wrench_id:
                 # 0xCC leaves the weapon request pending. Keep the fallback unless another item is queued.
@@ -3106,6 +3118,8 @@ class Rac3Interface(GameInterface):
                 self._write32(wrench_equip, RAC3WRENCH.ORIGINAL_EQUIP_VALUE)
             if swing_instruction == RAC3WRENCH.PATCHED_SWING_VALUE:
                 self._write32(wrench_swing, RAC3WRENCH.ORIGINAL_SWING_VALUE)
+            if throw_instruction == RAC3WRENCH.PATCHED_THROW_VALUE:
+                self._write32(wrench_throw, RAC3WRENCH.ORIGINAL_THROW_VALUE)
 
     def update_weapon_equip(self, equip: int | None, last_0: int | None,
                             last_1: int | None, last_2: int | None):

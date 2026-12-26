@@ -74,6 +74,24 @@ class TestWrenchClient(TestCase):
         self.assertEqual(self.game._read32(0x004D5FA4), RAC3WRENCH.ORIGINAL_EQUIP_VALUE)
         self.assertEqual(self.game._read32(0x004EED50), RAC3WRENCH.ORIGINAL_SWING_VALUE)
 
+    def test_crouch_throw_requires_first_upgrade_in_wrench_beatdown(self):
+        for version, address in (
+            (RAC3VERSION.US_ID, 0x004F3F6C),
+            (RAC3VERSION.EU_ID, 0x004F82EC),
+            (RAC3VERSION.JP_ID, 0x004FED9C),
+        ):
+            with self.subTest(version=version):
+                self.game.current_game = version
+                self.game.write_batcher.clear()
+                self.game.UnlockItem[RAC3ITEM.PROGRESSIVE_WRENCH] = 0
+                self.game._write8(RAC3STATUS.HELD_ITEM, 9)
+                self.game._write32(address, 0x54620006)
+                self.game.wrench_cycler()
+                self.assertEqual(self.game._read32(address), 0x10000006)
+                self.game.UnlockItem[RAC3ITEM.PROGRESSIVE_WRENCH] = 1
+                self.game.wrench_cycler()
+                self.assertEqual(self.game._read32(address), 0x54620006)
+
     def test_first_wrench_during_trap(self):
         self.game.timer_cycler()
         self.assertEqual(self.game._read8(RAC3STATUS.DISARM), 1)

@@ -544,6 +544,8 @@ def should_skip_location(data: RAC3LOCATIONDATA, options: type[RaC3Options]) -> 
             case RAC3TAG.LONG_TROPHY:
                 if data.NAME == RAC3TROPHY.PHOENIX_OMEGA_ARSENAL and not options.ngplus_items.value:
                     return SkipLocation.SKIP
+                if data.NAME == RAC3TROPHY.PHOENIX_ANNIHILATION_NATION_CHAMPION and not options.goal_qwark:
+                    return SkipLocation.SKIP
                 if options.trophies.value < 2:  # Skip long term trophies if not set to every trophy
                     return SkipLocation.EVENT
                 if should_skip_skill_master() and data.NAME == RAC3TROPHY.PHOENIX_SKILL_MASTER:

@@ -178,6 +178,13 @@ def set_rules(world: "RaC3World") -> None:
     intro_skip_enabled = world.options.shortcuts.value.get(RAC3SHORTCUTS.VELDIN_SKIP, False)
     intro_skip_offset = 1 if intro_skip_enabled and multiplier_value >= 4 else 0
 
+    # Either pack supports high and long jumps. Gliding needs the Heli-Pack.
+    clank = world.options.clank_options
+    heli_count = 2 if clank.value == clank.option_reversed_progressive else 1
+    heli_pack = HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK) | Has(RAC3ITEM.PROGRESSIVE_PACK, heli_count)
+    heli_or_boots = heli_pack | Has(RAC3ITEM.CHARGE_BOOTS)
+    any_pack = HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK)
+
     def calc_nanotech_requirement(default_infobot_count: int, ngplus_levels: bool = False) -> int:
         """
         Calculate the number of infobots required to unlock the Nanotech trophy, based on the multiplier and NG+
@@ -199,12 +206,12 @@ def set_rules(world: "RaC3World") -> None:
         | (
             CanReachRegion(RAC3REGION.COMMAND_CENTER)
             & HasAll(RAC3ITEM.HYPERSHOT, RAC3ITEM.GRAV_BOOTS, RAC3ITEM.TYHRRA_GUISE)
-            & HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK)
+            & any_pack
         )
         | (
             CanReachRegion(RAC3REGION.QWARKS_HIDEOUT)
             & HasAll(RAC3ITEM.WARP_PAD, RAC3ITEM.HYPERSHOT)
-            & HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS)
+            & heli_or_boots
         )
         | OptionFilter(NGPlusStart, NGPlusStart.option_disabled, operator="ne")
     )
@@ -332,20 +339,10 @@ def set_rules(world: "RaC3World") -> None:
         # RAC3VENDOR.FLORANA_WHIP
         # RAC3VENDOR.FLORANA_N60
         # RAC3TBOLT.FLORANA_BELOW_VENDOR
-        RAC3TROPHY.FLORANA_RATCHET: HasAny(
-            RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS,
-        ),
-        RAC3TBOLT.FLORANA_PATH_OF_DEATH:
-            Or(
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
-                HasAll(RAC3ITEM.CHARGE_BOOTS, RAC3ITEM.THRUSTER_PACK),
-            ),
-        RAC3SKILLPOINT.FLORANA_PATH: HasAny(
-            RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS,
-        ),
-        RAC3LOCATION.FLORANA_DEFEAT_QWARK: HasAny(
-            RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS,
-        ),
+        RAC3TROPHY.FLORANA_RATCHET: heli_or_boots,
+        RAC3TBOLT.FLORANA_PATH_OF_DEATH: heli_pack | (Has(RAC3ITEM.CHARGE_BOOTS) & any_pack),
+        RAC3SKILLPOINT.FLORANA_PATH: heli_or_boots,
+        RAC3LOCATION.FLORANA_DEFEAT_QWARK: heli_or_boots,
 
         # RAC3VENDOR.PHOENIX_SUCK
         # RAC3VENDOR.PHOENIX_INFECTOR
@@ -573,7 +570,7 @@ def set_rules(world: "RaC3World") -> None:
         RAC3TBOLT.NATION_PLATFORM:
             And(
                 CanReachLocation(RAC3LOCATION.NATION_MAZE_OF_BLAZE),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
             ),
         RAC3LOCATION.NATION_CREMATION_STATION: Has(RAC3ITEM.ANNIHILATION_NATION_2) & NATION_GAUNTLET_MOVEMENT,
         RAC3LOCATION.NATION_THE_ANNIHILATOR: Has(RAC3ITEM.ANNIHILATION_NATION_2) & NATION_GAUNTLET_MOVEMENT,
@@ -703,7 +700,7 @@ def set_rules(world: "RaC3World") -> None:
         RAC3VENDORLOCATION.TYHRRANOSIS_SHIELD_GLOVE: CanReachLocation(RAC3LOCATION.TYHRRANOSIS_BOSS),
         RAC3SKILLPOINT.TYHRRANOSIS_SHARPSHOOTER: HasAny(RAC3ITEM.FLUX_RIFLE, RAC3ITEM.PROGRESSIVE_FLUX_RIFLE),
         # RAC3TBOLT.TYHRRANOSIS_CANNON
-        RAC3TROPHY.TYHRRANOSIS_AL: HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+        RAC3TROPHY.TYHRRANOSIS_AL: heli_pack,
         RAC3TBOLT.TYHRRANOSIS_CAVE: Has(RAC3ITEM.HYPERSHOT),
         # RAC3LOCATION.TYHRRANOSIS_BOSS
         RAC3LOCATION.TYHRRANOSIS_RANGERS_1: And(CanReachLocation(RAC3LOCATION.TYHRRANOSIS_BOSS), wrench),
@@ -716,8 +713,7 @@ def set_rules(world: "RaC3World") -> None:
         # RAC3LOCATION.DAXX_CHARGE_BOOTS
         # RAC3TROPHY.DAXX_PLUMBER
         RAC3LOCATION.DAXX_WARSHIP: Has(RAC3ITEM.HYPERSHOT),
-        RAC3TBOLT.DAXX_TAXI:
-            And(Has(RAC3ITEM.HYPERSHOT), HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK)),
+        RAC3TBOLT.DAXX_TAXI: Has(RAC3ITEM.HYPERSHOT) & heli_pack,
         RAC3TBOLT.DAXX_DOOR: HasAll(RAC3ITEM.HYPERSHOT, RAC3ITEM.HACKER, RAC3ITEM.CHARGE_BOOTS),
         RAC3LOCATION.DAXX_FACILITY: HasAll(RAC3ITEM.HYPERSHOT, RAC3ITEM.HACKER),
 
@@ -753,7 +749,7 @@ def set_rules(world: "RaC3World") -> None:
         RAC3TBOLT.ZELDRIN_STARPORT_2:
             And(
                 Has(RAC3ITEM.HYPERSHOT),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
             ),
         RAC3LOCATION.ZELDRIN_STARPORT_BOLT_GRABBER:
             And(
@@ -846,12 +842,12 @@ def set_rules(world: "RaC3World") -> None:
         RAC3TROPHY.HIDEOUT_QWARK:
             And(
                 HasAll(RAC3ITEM.WARP_PAD, RAC3ITEM.HYPERSHOT),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS),
+                heli_or_boots,
             ),
         RAC3LOCATION.HIDEOUT_FIND_QWARK:
             And(
                 HasAll(RAC3ITEM.WARP_PAD, RAC3ITEM.HYPERSHOT),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS),
+                heli_or_boots,
             ),
 
         # RAC3TROPHY.KOROS_COURTNEY
@@ -865,7 +861,7 @@ def set_rules(world: "RaC3World") -> None:
         RAC3TROPHY.COMMAND_LAWRENCE:
             And(
                 HasAll(RAC3ITEM.HYPERSHOT, RAC3ITEM.GRAV_BOOTS, RAC3ITEM.TYHRRA_GUISE),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
             ),
         RAC3SKILLPOINT.COMMAND_CENTER_GERMS:
             And(
@@ -877,7 +873,7 @@ def set_rules(world: "RaC3World") -> None:
                 HasAll(
                     RAC3ITEM.HYPERSHOT, RAC3ITEM.GRAV_BOOTS, RAC3ITEM.TYHRRA_GUISE, RAC3ITEM.HACKER, RAC3ITEM.REFRACTOR,
                 ),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
                 wrench,
             ),
         RAC3LOCATION.COMMAND_CENTER_BIOBLITERATOR:
@@ -885,7 +881,7 @@ def set_rules(world: "RaC3World") -> None:
                 HasAll(
                     RAC3ITEM.HYPERSHOT, RAC3ITEM.GRAV_BOOTS, RAC3ITEM.TYHRRA_GUISE, RAC3ITEM.HACKER, RAC3ITEM.REFRACTOR,
                 ),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
                 wrench,
             ),
 
@@ -1733,12 +1729,8 @@ def set_rules(world: "RaC3World") -> None:
     }
 
     event_rules_dict: dict[str, Rule["RaC3World"]] = {
-        RAC3EVENT.FLORANA_QWARK[0]: HasAny(
-            RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS,
-        ),
-        RAC3EVENT.FLORANA_COMPLETE[0]: HasAny(
-            RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS,
-        ),
+        RAC3EVENT.FLORANA_QWARK[0]: heli_or_boots,
+        RAC3EVENT.FLORANA_COMPLETE[0]: heli_or_boots,
 
         RAC3EVENT.PHOENIX_MUSEUM[0]: all_locations_with_tag(RAC3TAG.TROPHY),
 
@@ -1816,12 +1808,12 @@ def set_rules(world: "RaC3World") -> None:
         RAC3EVENT.HIDEOUT_QWARK[0]:
             And(
                 HasAll(RAC3ITEM.WARP_PAD, RAC3ITEM.HYPERSHOT),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS),
+                heli_or_boots,
             ),
         RAC3EVENT.HIDEOUT_COMPLETE[0]:
             And(
                 HasAll(RAC3ITEM.WARP_PAD, RAC3ITEM.HYPERSHOT),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS),
+                heli_or_boots,
             ),
 
         # RAC3EVENT.KOROS_COMPLETE[0]
@@ -1833,7 +1825,7 @@ def set_rules(world: "RaC3World") -> None:
                 HasAll(
                     RAC3ITEM.HYPERSHOT, RAC3ITEM.GRAV_BOOTS, RAC3ITEM.TYHRRA_GUISE, RAC3ITEM.HACKER, RAC3ITEM.REFRACTOR,
                 ),
-                HasAny(RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK),
+                any_pack,
             ),
         RAC3EVENT.COMMAND_CENTER_BIOBLITERATOR[0]: Has(RAC3EVENT.COMMAND_CENTER_NEFARIOUS[1]),
 

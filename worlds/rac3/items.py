@@ -149,7 +149,8 @@ def process_start_inventory(world: "RaC3World") -> None:
                         f"converted to a {RAC3ITEM.THRUSTER_PACK} to match their settings.")
                     world.options.start_inventory.value[RAC3ITEM.THRUSTER_PACK] += 1
 
-        case world.options.clank_options.option_shuffled_progressive:
+        case (world.options.clank_options.option_shuffled_progressive
+              | world.options.clank_options.option_reversed_progressive):
             for inventory, source_label in [
                 (world.options.start_inventory_from_pool.value, " from pool"),
                 (world.options.start_inventory.value, ""),
@@ -345,7 +346,8 @@ def create_itempool(world: "RaC3World") -> list[Item]:
             if (options.clank_options.value == options.clank_options.option_shuffled_independently
                 and name not in [RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK]):
                 continue
-            if (options.clank_options.value == options.clank_options.option_shuffled_progressive
+            if (options.clank_options.value in (options.clank_options.option_shuffled_progressive,
+                                                options.clank_options.option_reversed_progressive)
                 and name != RAC3ITEM.PROGRESSIVE_PACK):
                 continue
 

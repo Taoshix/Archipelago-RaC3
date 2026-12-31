@@ -316,7 +316,7 @@ class RaC3World(World):
                           "Enable an early check or add an item to starting inventory that opens one.")
 
     def ensure_florana_access(self) -> None:
-        """Guarantee an early item for reaching Qwark when Veldin skip is disabled."""
+        """Guarantee the items needed to reach Qwark when Veldin skip is disabled."""
         multiworld = self.multiworld
         solo = multiworld.players == 1
         generation_behavior = self.options.generation_behavior
@@ -336,8 +336,10 @@ class RaC3World(World):
             return
 
         unlock_names = (RAC3ITEM.HELI_PACK, RAC3ITEM.CLANK, RAC3ITEM.PROGRESSIVE_PACK, RAC3ITEM.CHARGE_BOOTS)
-        unlock_items = {item.name: (index, item) for index, item in enumerate(multiworld.itempool)
-                        if item.player == self.player and item.name in unlock_names}
+        unlock_items: dict[str, list[tuple[int, Item]]] = {}
+        for index, item in enumerate(multiworld.itempool):
+            if item.player == self.player and item.name in unlock_names:
+                unlock_items.setdefault(item.name, []).append((index, item))
         if not solo:
             if (not unlock_items or not local_items.issuperset(unlock_items)
                 or any(self.player in group["players"] and not set(unlock_names).isdisjoint(group.get("item_pool", ()))
@@ -357,41 +359,50 @@ class RaC3World(World):
             if location.address is not None and not location.locked
             and location.progress_type != LocationProgressType.EXCLUDED and location.can_reach(state)
         )
+        # Try single items first, including Charge Boots or the second pack if we started with one.
+        candidates = [unlock_items[name][-1:] for name in unlock_names if name in unlock_items]
+        clank = self.options.clank_options
+        reversed_packs = clank.value == clank.option_reversed_progressive
+        packs = unlock_items.get(RAC3ITEM.PROGRESSIVE_PACK, [])
+        if reversed_packs and len(packs) >= 2:
+            candidates.append(packs[-2:])
+
         fallback_unlock = None
-        for name in unlock_names:
-            unlock = unlock_items.get(name)
-            if unlock is None:
-                continue
-            index, item = unlock
+        for unlock in candidates:
             state_with_item = state.copy()
-            state_with_item.collect(item, prevent_sweep=True)
+            for _, item in unlock:
+                state_with_item.collect(item, prevent_sweep=True)
             if not qwark.can_reach(state_with_item):
                 continue
             if fallback_unlock is None:
                 fallback_unlock = unlock
-            eligible_checks = [location for location in reachable_checks if location.can_fill(state, item)]
-            if eligible_checks:
+            # Each candidate contains one item type, possibly two copies of the same pack.
+            eligible_checks = [location for location in reachable_checks if location.can_fill(state, unlock[0][1])]
+            if len(eligible_checks) >= len(unlock):
                 if solo:
-                    multiworld.itempool.pop(index)
-                    self.random.choice(eligible_checks).place_locked_item(item)
+                    checks = self.random.sample(eligible_checks, len(unlock))
+                    for location, (index, item) in zip(checks, reversed(unlock)):
+                        multiworld.itempool.pop(index)
+                        location.place_locked_item(item)
                 return
 
+        pack_hint = "two Progressive Packs" if reversed_packs else "a Heli-Pack"
         if fallback_unlock is None:
             if not solo:
                 return
             raise OptionError(f"{self.player_name} has no item in the pool that can unlock Qwark on Florana. "
-                              "Add a Heli-Pack or Charge Boots to starting inventory.")
+                              f"Add {pack_hint} or Charge Boots to starting inventory.")
         if use_start_inventory:
-            index, item = fallback_unlock
-            multiworld.itempool[index] = self.create_filler()
-            self.push_precollected(item)
             inventory = self.options.start_inventory_from_pool.value
-            inventory[item.name] = inventory.get(item.name, 0) + 1
+            for index, item in fallback_unlock:
+                multiworld.itempool[index] = self.create_filler()
+                self.push_precollected(item)
+                inventory[item.name] = inventory.get(item.name, 0) + 1
             return
 
         raise OptionError(
-            f"{self.player_name} has no reachable check that can hold an item to unlock Qwark on Florana. "
-            "Make a pre-Qwark check available, add a Heli-Pack or Charge Boots to starting inventory, "
+            f"{self.player_name} has too few reachable checks to unlock Qwark on Florana. "
+            f"Make more pre-Qwark checks available, add {pack_hint} or Charge Boots to starting inventory, "
             "or set generation_behavior to start_inventory.")
 
     # Begin Fill stage

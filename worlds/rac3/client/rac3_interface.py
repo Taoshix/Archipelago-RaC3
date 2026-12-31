@@ -1360,19 +1360,18 @@ class Rac3Interface(GameInterface):
                 if self.UnlockItem[name] > 4:
                     self.UnlockItem[name] = 4
             case RAC3ITEM.PROGRESSIVE_PACK:
+                first, second = RAC3ITEM.HELI_PACK, RAC3ITEM.THRUSTER_PACK
+                if self.options.clank_options == 4:
+                    first, second = second, first
                 self.UnlockItem[RAC3ITEM.CLANK] = 1
-                self.UnlockItem[RAC3ITEM.HELI_PACK] = 1
+                self.UnlockItem[first] = 1
                 if self.UnlockItem[name] > 1:
-                    self.UnlockItem[RAC3ITEM.THRUSTER_PACK] = 1
+                    self.UnlockItem[second] = 1
                     self.UnlockItem[name] = 2
-                    self._write32(RAC3STATUS.PENDING_PACK, gadget_data[RAC3ITEM.THRUSTER_PACK].ID)
+                    self._write32(RAC3STATUS.PENDING_PACK, gadget_data[second].ID)
                 else:
-                    self._write32(RAC3STATUS.PENDING_PACK, gadget_data[RAC3ITEM.HELI_PACK].ID)
-            case RAC3ITEM.HELI_PACK:
-                self.UnlockItem[RAC3ITEM.CLANK] = 1
-                if self.options.clank_options > 0:
-                    self._write32(RAC3STATUS.PENDING_PACK, gadget_data[name].ID)
-            case RAC3ITEM.THRUSTER_PACK:
+                    self._write32(RAC3STATUS.PENDING_PACK, gadget_data[first].ID)
+            case RAC3ITEM.HELI_PACK | RAC3ITEM.THRUSTER_PACK:
                 self.UnlockItem[RAC3ITEM.CLANK] = 1
                 if self.options.clank_options > 0:
                     self._write32(RAC3STATUS.PENDING_PACK, gadget_data[name].ID)
@@ -3490,7 +3489,7 @@ class Rac3Interface(GameInterface):
                 self._write32(address, 0)
 
     def clank_cycler(self):
-        """Handle Clank removal and replace a locked Thruster-Pack with Heli-Pack"""
+        """Handle Clank removal and prevent equipping a locked pack after a transition."""
         # Special cases where Clank is already removed
         if ((self.planet == RAC3REGION.HOLOSTAR_STUDIOS and not self._read8(RAC3STATUS.HOLOSTAR_CLANK_FIX))
             or self.planet == RAC3REGION.AQUATOS_BASE
@@ -3501,31 +3500,31 @@ class Rac3Interface(GameInterface):
         # No special case:
         else:
             self._write8(RAC3STATUS.NO_CLANK, 0)
-        if self.UnlockItem[RAC3ITEM.THRUSTER_PACK]:
+        has_thruster = bool(self.UnlockItem[RAC3ITEM.THRUSTER_PACK])
+        if has_thruster and self.UnlockItem[RAC3ITEM.HELI_PACK]:
             return
 
         heli_pack_id = gadget_data[RAC3ITEM.HELI_PACK].ID
         thruster_pack_id = gadget_data[RAC3ITEM.THRUSTER_PACK].ID
-        self._write8(RAC3STATUS.PREFER_THRUSTER_PACK, 0)  # Prevents accidentally spawning with the Thruster-Pack
-        for address in [RAC3STATUS.SELECTED_PACK, RAC3STATUS.STORED_PACK]:
-            if self._read32(address) == thruster_pack_id:
-                self._write32(address, heli_pack_id)
+        # Keep the game's usual Heli-Pack fallback while Clank is absent.
+        preferred, locked = (thruster_pack_id, heli_pack_id) if has_thruster else (heli_pack_id, thruster_pack_id)
+        self._write8(RAC3STATUS.PREFER_THRUSTER_PACK, int(has_thruster))
+        for address in (RAC3STATUS.SELECTED_PACK, RAC3STATUS.STORED_PACK):
+            if self._read32(address) == locked:
+                self._write32(address, preferred)
 
         pending_pack_id = self._read32(RAC3STATUS.PENDING_PACK)
-        if pending_pack_id == thruster_pack_id:
-            self._write32(RAC3STATUS.PENDING_PACK, heli_pack_id)
-            pending_pack_id = heli_pack_id
-
-        # Do not do anything if it is the hydro-pack
-        if pending_pack_id > heli_pack_id:
+        if pending_pack_id == locked:
+            self._write32(RAC3STATUS.PENDING_PACK, preferred)
+        elif pending_pack_id > thruster_pack_id:  # Leave Hydro-Pack requests alone.
             return
 
-        if (self._read32(RAC3STATUS.ACTIVE_PACK) != thruster_pack_id
+        if (self._read32(RAC3STATUS.ACTIVE_PACK) != locked
             or self._read32(RAC3STATUS.PACK_STATE) != 2):  # Not ready for new pack
             return
 
-        # Restore compares against the active pack, even if PACK_EQUIP is already Heli-Pack.
-        self._write32(RAC3STATUS.STORED_PACK, heli_pack_id)
+        # Restore compares against the active pack even if the selected pack is already correct.
+        self._write32(RAC3STATUS.STORED_PACK, preferred)
         self._write32(RAC3STATUS.RESTORE_PACK, 1)
 
     def multiplier_cycler(self):

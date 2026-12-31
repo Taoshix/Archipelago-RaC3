@@ -253,7 +253,7 @@ class Rac3Interface(GameInterface):
     last_in_vehicle_time: float = 0.0
     last_in_vendor_time: float = 0.0
     deathlink_grace_period: float = 0.0
-    gadget_grace_period: float = 0.0
+    gadget_grace_tick: int | None = None
     nanotech_exp: int = 0
     homewarping: bool = False
     checked_locations: set[str] = set()
@@ -686,7 +686,9 @@ class Rac3Interface(GameInterface):
         # self.UnlockItem[RAC3ITEM.MUSEUM] = 1
         self.transporter_fixed = False
         self.timers.clear()
-        self.gadget_cycler()
+        # A file reset must clear the previous inventory even during the arrival grace period.
+        for gadget in gadget_data.values():
+            self._write8(gadget.UNLOCK_ADDRESS, 0)
         self.planet_cycler()
         self.weapon_cycler()
         self.weapon_mod_cycler()
@@ -2873,14 +2875,19 @@ class Rac3Interface(GameInterface):
             self._write8(gadget.UNLOCK_ADDRESS, int(unlocked))
 
     def should_cycle_gadgets(self) -> bool:
-        """Check if it's safe to cycle gadgets used to ensure gadgets can respawn without the cycler interfering"""
-        if self.between_planets:
+        """Keep unchecked pickups available until the game has initialized them."""
+        # The player pointer can disappear for less than one client cycle. The game
+        # can also report UNPAUSED while the overlay is still loading and ticks are frozen.
+        if (self.new_planet or self.between_planets or self.game_state_value == RAC3GAMESTATE.PLANET_CHANGE
+            or self.is_reloading or self.self_respawning or self.action_type == RAC3ACTIONTYPE.PLAYER_MOVEMENT_LOCKED):
+            self.gadget_grace_tick = self._read32(RAC3STATUS.GAME_TICK)
             return False
-        current_time = time.time()
-        if self.is_reloading or self.self_respawning or self.action_type == RAC3ACTIONTYPE.PLAYER_MOVEMENT_LOCKED:
-            self.gadget_grace_period = current_time
-        if current_time - self.gadget_grace_period < 0.75:
-            return False
+        if self.gadget_grace_tick is not None:
+            elapsed = (self._read32(RAC3STATUS.GAME_TICK) - self.gadget_grace_tick) & 0xFFFFFFFF
+            # Keep the existing 0.75 seconds of grace at 50 Hz (PAL) or 60 Hz (NTSC).
+            if elapsed < (38 if self.current_game == RAC3VERSION.EU_ID else 45):
+                return False
+            self.gadget_grace_tick = None
         return True
 
     def near_pda_vendor(self) -> bool:

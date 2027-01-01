@@ -7,7 +7,7 @@ from worlds.rac3.constants.cutscene_flag import RAC3CUTSCENEFLAG
 from worlds.rac3.constants.data.address import RAC3ADDRESSDATA
 from worlds.rac3.constants.data.location import RAC3_LOCATION_DATA_TABLE
 from worlds.rac3.constants.event import RAC3EVENT
-from worlds.rac3.constants.locations.general import RAC3LOCATION
+from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.progress_flag import RAC3PROGRESSFLAG
 from worlds.rac3.constants.region import RAC3REGION
 
@@ -170,12 +170,13 @@ def _location_completion_flag(location: str) -> tuple[int, int]:
     return flag.ADDRESS, flag.VALUE
 
 
-PLANET_COMPLETION_FLAGS: dict[str, tuple[tuple[int, int], ...]] = {
+# A missing bit index means the whole byte is a win counter. Replays increment it.
+PLANET_COMPLETION_FLAGS: dict[str, tuple[tuple[int, int | None], ...]] = {
     RAC3EVENT.FLORANA_COMPLETE[1]: (_location_completion_flag(RAC3LOCATION.FLORANA_DEFEAT_QWARK),),
     RAC3EVENT.MARCADIA_COMPLETE[1]: (_location_completion_flag(RAC3LOCATION.MARCADIA_MEET_AL),),
     RAC3EVENT.AN_COMPLETE[1]: (
-        _location_completion_flag(RAC3LOCATION.NATION_GRAND_PRIZE_BOUT),
-        _location_completion_flag(RAC3LOCATION.NATION_INFOBOT_HOLOSTAR),  # Scorpio's arena completion flag.
+        (MISSION_COUNTS[RAC3LOCATION.NATION_GRAND_PRIZE_BOUT], None),
+        (MISSION_COUNTS[RAC3LOCATION.NATION_INFOBOT_HOLOSTAR], None),  # Scorpio
     ),
     RAC3EVENT.AQUATOS_COMPLETE[1]: (_location_completion_flag(RAC3LOCATION.AQUATOS_BASE),),
     RAC3EVENT.TYHRRANOSIS_COMPLETE[1]: (_location_completion_flag(RAC3LOCATION.TYHRRANOSIS_BOSS),),

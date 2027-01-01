@@ -81,8 +81,17 @@ class TestPlanetGoalClient(TestCase):
         self.interface.options.rangers = Rangers.option_optional_missions
         self.assertEqual(self.interface.completed_planet_count(), 0)
 
+    def test_annihilation_nation_requires_both_win_counts_even_after_replays(self):
+        for prize, scorpio, expected in ((1, 20, 1), (2, 1, 1), (2, 4, 1), (0, 20, 0), (2, 0, 0)):
+            with self.subTest(prize=prize, scorpio=scorpio):
+                self.memory[0x0014276F] = prize
+                self.memory[0x00142771] = scorpio
+                self.assertEqual(self.interface.completed_planet_count(), expected)
+
     def test_aridia_counts_mission_five_completion(self):
         self.assertEqual(self.interface.completed_planet_count(), 0)
         address, bit = RAC3PROGRESSFLAG.ARIDIA_5TH_MISSION_COMPLETE
+        self.memory[address] = 0xFF ^ (1 << bit)  # Every other bit is set.
+        self.assertEqual(self.interface.completed_planet_count(), 0)
         self.memory[address] = 1 << bit
         self.assertEqual(self.interface.completed_planet_count(), 1)

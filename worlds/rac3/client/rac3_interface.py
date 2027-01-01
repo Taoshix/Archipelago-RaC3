@@ -1927,7 +1927,8 @@ class Rac3Interface(GameInterface):
                 progress[address] |= 1 << bit
 
         return sum(
-            all(progress[address] & (1 << bit) for address, bit in PLANET_COMPLETION_FLAGS[event])
+            all(progress[address] if bit is None else progress[address] & (1 << bit)
+                for address, bit in PLANET_COMPLETION_FLAGS[event])
             for event in planet_events
         )
 

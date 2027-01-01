@@ -1,6 +1,6 @@
 """This module provides an RAC3 interface to control the game"""
 import time
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from math import isclose
 from random import choice, randint
@@ -31,9 +31,9 @@ from worlds.rac3.constants.data.item import (armor_data, cheat_data, equipable_d
                                              non_prog_weapon_data, PROG_TO_NAME_DICT, quick_selectable_data,
                                              RAC3_ITEM_DATA_TABLE, trap_magnitude_data, vidcomic_data)
 from worlds.rac3.constants.data.location import (ARENA_TROPHY_COUNTS, LOCATION_FROM_AP_CODE, LOCATION_TO_INFOBOT_FLAG,
-                                                 RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA, RANGER_TROPHY_COUNTS,
-                                                 REGION_TO_INFOBOT_LOCATION, TITANIUM_BOLT_LOCATIONS,
-                                                 TROPHY_FAILSAFE_ADDRESSES)
+                                                 MISSION_WIN_LOCATIONS, RAC3_LOCATION_DATA_TABLE, RAC3LOCATIONDATA,
+                                                 RANGER_TROPHY_COUNTS, REGION_TO_INFOBOT_LOCATION,
+                                                 TITANIUM_BOLT_LOCATIONS, TROPHY_FAILSAFE_ADDRESSES)
 from worlds.rac3.constants.data.position import RAC3POSITIONDATA
 from worlds.rac3.constants.data.region import INFOBOTS_FROM_PLANET, PLANET_FROM_INFOBOT, RAC3_REGION_DATA_TABLE
 from worlds.rac3.constants.data.ship_slot import RAC3_SHIP_DATA_TABLE
@@ -667,12 +667,12 @@ class Rac3Interface(GameInterface):
         self.collected_tbolt_locations.clear()
         self.visited_planets.clear()
 
-    def reset_file(self, server_locations: Iterable[int]):
+    def reset_file(self, server_locations: Iterable[int], checked_codes: Collection[int] = ()):
         """Remove all items and progress on the current file, ready to be set based on current slot progress"""
         self.reset_tracked_progress()
         self.check_cycling_weapons(loading_save=True)
         self.remove_all_items()
-        self.undo_collections(server_locations)
+        self.undo_collections(server_locations, checked_codes)
 
     def remove_all_items(self):
         """Remove all items from the player's inventory"""
@@ -702,8 +702,8 @@ class Rac3Interface(GameInterface):
         self.notification_cycler()
         self.invalidate_string_table_cache()
 
-    def undo_collections(self, server_locations: Iterable[int]):
-        """Unset flags in the game associated to randomizer locations"""
+    def undo_collections(self, server_locations: Iterable[int], checked_codes: Collection[int] = ()):
+        """Clear slot flags before restoration, preserving confirmed mission win counts."""
         # Locations outside the slot are vanilla pickups, so the save keeps them for goals like skill points.
         names = {LOCATION_FROM_AP_CODE[code] for code in server_locations if code in LOCATION_FROM_AP_CODE}
         checks: dict[int, set[int]] = {}
@@ -712,6 +712,12 @@ class Rac3Interface(GameInterface):
             if name in FINAL_BOSS_CHALLENGES:
                 continue
             location = RAC3_LOCATION_DATA_TABLE[name]
+            if name in MISSION_WIN_LOCATIONS:
+                # Any missing reward clears its shared counter. Keep exact replay counts for completed groups.
+                address = MISSION_WIN_LOCATIONS[name]
+                if location.AP_CODE not in checked_codes and self._read8(address):
+                    self._write8(address, 0)
+                continue
             if RAC3TAG.SEWER in location.TAGS or RAC3TAG.NANOTECH in location.TAGS:
                 continue
             for check in location.CHECK_ADDRESS:
@@ -754,6 +760,11 @@ class Rac3Interface(GameInterface):
         if notification_message:
             self.enqueue_notification(notification_message.removesuffix("\n"), duration=5.0)
 
+    def _restore_mission_win(self, address: int) -> None:
+        """Restore a missing win without changing the number of replays."""
+        if not self._read8(address):
+            self._write8(address, 1)
+
     def collect_locations(self, locations: set[str], *, flush: bool = False) -> set[str]:
         """Record collected locations and restore the flags that can safely be set in game."""
         checks: dict[int, set[int]] = {}
@@ -772,6 +783,9 @@ class Rac3Interface(GameInterface):
             # Restoring these rewards after !collect would also check off their prerequisites.
             if location in (RAC3LOCATION.BLACKWATER_CITY_COMPLETE, RAC3LOCATION.SKIDD_CAPTURED,
                             RAC3LOCATION.PHOENIX_GRAND_PRIZE):
+                continue
+            if location in MISSION_WIN_LOCATIONS:
+                self._restore_mission_win(MISSION_WIN_LOCATIONS[location])
                 continue
             loc_data: RAC3LOCATIONDATA = RAC3_LOCATION_DATA_TABLE[location]
             if RAC3TAG.NANOTECH in loc_data.TAGS or RAC3TAG.SEWER in loc_data.TAGS:
@@ -2829,7 +2843,7 @@ class Rac3Interface(GameInterface):
 
                 # Failsafe for return to phoenix after grand prize bout
                 if GRAND_PRIZE_BOUT_LOCATIONS.issubset(self.checked_locations):
-                    self._write8(MISSION_COUNTS[RAC3LOCATION.NATION_GRAND_PRIZE_BOUT], 1)
+                    self._restore_mission_win(MISSION_COUNTS[RAC3LOCATION.NATION_GRAND_PRIZE_BOUT])
 
             if self.planet != RAC3REGION.ZELDRIN_STARPORT and not self._read8(RAC3STATUS.ZELDRIN_END_LEVIATHAN):
                 self._write8(RAC3STATUS.ZELDRIN_START_LEVIATHAN, 0)

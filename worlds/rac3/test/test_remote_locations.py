@@ -80,6 +80,66 @@ class TestRemoteLocations(IsolatedAsyncioTestCase):
                 self.assertEqual(self.game.checked_locations, bosses)
                 self.assertFalse(self.game.write_batcher)
 
+    def test_replayed_missions_use_full_win_counts(self):
+        # Five Marcadia missions, nine VR challenges and 31 arena challenges share 45 counters.
+        addresses = set(range(0x00142738, 0x0014273D)) | set(range(0x00142765, 0x0014278D))
+        codes = {loc.AP_CODE for loc in RAC3_LOCATION_DATA_TABLE.values()
+                 if any(check.ADDRESS in addresses for check in loc.CHECK_ADDRESS)}
+        self.assertEqual(len(codes), 49)
+        self.game.pre_end = 100
+        self.game.options = SimpleNamespace(weapon_level_locations=False)
+        self.game.player_pos = RAC3POSITIONDATA(0, 0, 0)
+        memory = {RAC3STATUS.PLANET: 3}
+        self.game.pypine.read_int8.side_effect = memory.__getitem__
+        self.game.pypine.batch_read_int8.side_effect = lambda addrs: [memory[a] for a in addrs]
+        for wins in (0, 1, 2, 20, 100, 255):
+            with self.subTest(wins=wins):
+                memory.update(dict.fromkeys(addresses, wins))
+                expected = codes if wins else set()
+                self.game.checked_locations.clear()
+                self.assertEqual(set(self.game.get_checked_location_codes(codes)), expected)
+                self.game.checked_locations.clear()
+                self.assertEqual({code for code in codes if self.game.is_location_checked(code)}, expected)
+
+        self.game.checked_locations.clear()
+        memory[RAC3STATUS.PLANET] = 7
+        arrival = RAC3_LOCATION_DATA_TABLE[RAC3LOCATION.PHOENIX_GRAND_PRIZE].AP_CODE
+        self.assertEqual(set(self.game.get_checked_location_codes(codes)), codes - {arrival})
+
+    def test_reload_mission_counts(self):
+        mission = RAC3LOCATION.MARCADIA_RANGERS_1
+        address = MISSION_COUNTS[mission]
+        code = RAC3_LOCATION_DATA_TABLE[mission].AP_CODE
+        for wins, checked, expected in ((20, False, 0), (3, False, 0), (0, True, 1), (20, True, 20), (3, True, 3)):
+            with self.subTest(wins=wins, checked=checked):
+                self.game.checked_locations.clear()
+                self.game.write_batcher.clear()
+                self.game.pypine.read_int8.return_value = wins
+                self.game.undo_collections({code}, {code} if checked else set())
+                self.game.collect_locations({mission} if checked else set())
+                self.assertEqual(self.game._read8(address), expected)
+                if expected == wins:
+                    self.assertFalse(self.game.write_batcher)
+
+    def test_reload_shared_win_counts(self):
+        for group in (
+            (RAC3LOCATION.PHOENIX_VR_TRAINING, RAC3LOCATION.PHOENIX_HACKER, RAC3LOCATION.PHOENIX_HYPERSHOT),
+            (RAC3LOCATION.NATION_GRAND_PRIZE_BOUT, RAC3LOCATION.NATION_TYHRRA_GUISE),
+        ):
+            address = MISSION_COUNTS[group[0]]
+            arrival = {RAC3LOCATION.PHOENIX_GRAND_PRIZE} if RAC3LOCATION.NATION_GRAND_PRIZE_BOUT in group else set()
+            codes = {RAC3_LOCATION_DATA_TABLE[name].AP_CODE for name in set(group) | arrival}
+            for full in (False, True):
+                with self.subTest(group=group, full=full):
+                    self.game.checked_locations.clear()
+                    self.game.write_batcher.clear()
+                    self.game.pypine.read_int8.return_value = 20
+                    checked = set(group) if full else set(group[:-1]) | arrival
+                    self.game.undo_collections(codes, {RAC3_LOCATION_DATA_TABLE[name].AP_CODE for name in checked})
+                    self.game.collect_locations(checked)
+                    self.assertEqual(self.game._read8(address), 20 if full else 0)
+                    self.assertEqual(self.game.checked_locations, checked)
+
     async def test_partial_vr_rewards_wait_for_game_completion(self):
         rewards = (RAC3LOCATION.PHOENIX_HACKER, RAC3LOCATION.PHOENIX_HYPERSHOT, RAC3LOCATION.PHOENIX_VR_TRAINING)
         self.ctx.server_locations = {RAC3_LOCATION_DATA_TABLE[name].AP_CODE for name in rewards}
@@ -98,7 +158,7 @@ class TestRemoteLocations(IsolatedAsyncioTestCase):
         self.ctx.check_locations.assert_not_awaited()
 
         # Completing the course normally should still send the remaining reward.
-        self.game.pypine.batch_read_int8.side_effect = lambda addresses: [1] * len(addresses)
+        self.game.pypine.batch_read_int8.side_effect = lambda addresses: [2] * len(addresses)
         remaining = RAC3_LOCATION_DATA_TABLE[rewards[2]].AP_CODE
         self.ctx.check_locations.return_value = {remaining}
         await handle_checked_locations(self.ctx)
@@ -131,6 +191,14 @@ class TestRemoteLocations(IsolatedAsyncioTestCase):
         self.assertEqual(self.game._read8(flag), 0)
         self.game.collect_locations({RAC3LOCATION.NATION_TYHRRA_GUISE})
         self.assertEqual(self.game._read8(flag), 1)
+
+    def test_phoenix_arrival_preserves_replayed_grand_prize_count(self):
+        self.game.planet = RAC3REGION.STARSHIP_PHOENIX
+        self.game.new_planet = True
+        self.game.pypine.read_int8.return_value = 20
+        self.game.collect_locations({RAC3LOCATION.NATION_GRAND_PRIZE_BOUT, RAC3LOCATION.NATION_TYHRRA_GUISE})
+        self.game.sequence_break()
+        self.assertEqual(self.game._read8(MISSION_COUNTS[RAC3LOCATION.NATION_GRAND_PRIZE_BOUT]), 20)
 
     async def test_partial_starport_on_file_load_keeps_pickup_available(self):
         self.game.planet = RAC3REGION.ZELDRIN_STARPORT

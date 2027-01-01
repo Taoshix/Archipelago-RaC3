@@ -15,6 +15,7 @@ from worlds.rac3.constants.items import RAC3ITEM
 from worlds.rac3.constants.locations.general import MISSION_COUNTS, RAC3LOCATION
 from worlds.rac3.constants.progress_flag import RAC3PROGRESSFLAG
 from worlds.rac3.constants.region import RAC3REGION
+from worlds.rac3.constants.status import RAC3STATUS
 from worlds.rac3.constants.version import RAC3VERSION
 
 
@@ -54,6 +55,30 @@ class TestRemoteLocations(IsolatedAsyncioTestCase):
         self.assertEqual(self.game.checked_locations, rewards)
         self.game.pypine.batch_write.assert_not_called()
         self.ctx.check_locations.assert_not_awaited()
+
+    async def test_remote_final_boss_checks_do_not_set_victory_flags(self):
+        bosses = {RAC3LOCATION.COMMAND_CENTER_NEFARIOUS, RAC3LOCATION.COMMAND_CENTER_BIOBLITERATOR}
+        await self.room_update(*bosses)
+        await handle_checked_locations(self.ctx)
+        self.assertEqual(self.game.checked_locations, bosses)
+        self.game.pypine.batch_write.assert_not_called()
+        self.ctx.check_locations.assert_not_awaited()
+
+    def test_reload_preserves_local_final_boss_flags(self):
+        bosses = {RAC3LOCATION.COMMAND_CENTER_NEFARIOUS, RAC3LOCATION.COMMAND_CENTER_BIOBLITERATOR}
+        codes = {RAC3_LOCATION_DATA_TABLE[name].AP_CODE for name in bosses}
+        # Bit 6 tracks the Biobliterator. Keep an unrelated bit set in the same byte.
+        for nef, bio in ((0, 0x02), (1, 0x02), (0, 0x42), (1, 0x42)):
+            with self.subTest(nef=nef, bio=bio):
+                memory = {RAC3STATUS.NEFARIOUS: nef, RAC3STATUS.BIOBLITERATOR: bio}
+                self.game.pypine.read_int8.side_effect = memory.__getitem__
+                self.game.checked_locations.clear()
+                self.game.write_batcher.clear()
+                self.game.undo_collections(codes)
+                self.assertFalse(self.game.write_batcher)
+                self.game.collect_locations(bosses)
+                self.assertEqual(self.game.checked_locations, bosses)
+                self.assertFalse(self.game.write_batcher)
 
     async def test_partial_vr_rewards_wait_for_game_completion(self):
         rewards = (RAC3LOCATION.PHOENIX_HACKER, RAC3LOCATION.PHOENIX_HYPERSHOT, RAC3LOCATION.PHOENIX_VR_TRAINING)

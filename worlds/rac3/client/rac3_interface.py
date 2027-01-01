@@ -708,6 +708,9 @@ class Rac3Interface(GameInterface):
         names = {LOCATION_FROM_AP_CODE[code] for code in server_locations if code in LOCATION_FROM_AP_CODE}
         checks: dict[int, set[int]] = {}
         for name in names:
+            # Keep genuine final boss defeats from the loaded save.
+            if name in FINAL_BOSS_CHALLENGES:
+                continue
             location = RAC3_LOCATION_DATA_TABLE[name]
             if RAC3TAG.SEWER in location.TAGS or RAC3TAG.NANOTECH in location.TAGS:
                 continue
@@ -763,6 +766,9 @@ class Rac3Interface(GameInterface):
                 to_restore.difference_update(group)
 
         for location in to_restore:
+            # A remote check must never set a final boss victory flag.
+            if location in FINAL_BOSS_CHALLENGES:
+                continue
             # Restoring these rewards after !collect would also check off their prerequisites.
             if location in (RAC3LOCATION.BLACKWATER_CITY_COMPLETE, RAC3LOCATION.SKIDD_CAPTURED,
                             RAC3LOCATION.PHOENIX_GRAND_PRIZE):

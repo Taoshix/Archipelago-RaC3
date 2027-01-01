@@ -70,34 +70,49 @@ class ReachableLocations(Rule["RaC3World"], game=RAC3OPTION.GAME_TITLE_FULL):
 
     location_names: tuple[str, ...]
     count: int
+    group_by_rule: bool = False
 
     def _instantiate(self, world: "RaC3World") -> Rule.Resolved:
         if self.count <= 0:
             return True_().resolve(world)
         regions = set()
+        groups: dict[tuple[str, int], list[str]] = {}
         for name in self.location_names:
-            region = world.get_location(name).parent_region
+            location = world.get_location(name)
+            region = location.parent_region
             if region is not None:
                 regions.add(region.name)
-        return self.Resolved(tuple(self.location_names), tuple(sorted(regions)), self.count, player=world.player)
+            if self.group_by_rule:
+                # GameLocation.can_reach tests exactly the parent region and access rule.
+                # Keep only names and counts on the resolved rule, which may be shared across seeds.
+                assert region is not None
+                groups.setdefault((region.name, id(location.access_rule)), []).append(name)
+
+        if self.group_by_rule:
+            # Count the largest groups first to reach either cutoff sooner.
+            checks = tuple((names[0], len(names)) for names in sorted(groups.values(), key=len, reverse=True))
+        else:
+            checks = tuple((name, 1) for name in self.location_names)
+        return self.Resolved(tuple(self.location_names), tuple(sorted(regions)), self.count, checks, player=world.player)
 
     class Resolved(Rule.Resolved):
         location_names: tuple[str, ...]
         region_names: tuple[str, ...]
         count: int
+        checks: tuple[tuple[str, int], ...]
 
         def _evaluate(self, state: CollectionState) -> bool:
             required = self.count
             allowed_unreachable = len(self.location_names) - required
             if allowed_unreachable < 0:
                 return False
-            for name in self.location_names:
+            for name, weight in self.checks:
                 if state.can_reach_location(name, self.player):
-                    required -= 1
-                    if required == 0:
+                    required -= weight
+                    if required <= 0:
                         return True
                 else:
-                    allowed_unreachable -= 1
+                    allowed_unreachable -= weight
                     if allowed_unreachable < 0:
                         return False
             return False
@@ -1746,8 +1761,6 @@ def set_rules(world: "RaC3World") -> None:
 
         RAC3EVENT.PLANETS[0]: HasFromList(*planets, count=FromOption(GoalPlanets)),
 
-        RAC3EVENT.COMPLETION[0]: ReachableLocations(completion_locations, required_completion_count),
-
         RAC3EVENT.MARCADIA_COMPLETE[0]: Has(RAC3ITEM.REFRACTOR),
 
         RAC3EVENT.AN_PRIZE[0]: Has(RAC3ITEM.ANNIHILATION_NATION_1),
@@ -1847,4 +1860,9 @@ def set_rules(world: "RaC3World") -> None:
         elif event_rule is not None:
             world.set_rule(location, event_rule)
 
+    # Group only after every eligible location has its final access rule.
+    world.set_rule(
+        world.get_location(RAC3EVENT.COMPLETION[0]),
+        ReachableLocations(completion_locations, required_completion_count, group_by_rule=True),
+    )
     world.set_completion_rule(Has(RAC3EVENT.VICTORY[1]))

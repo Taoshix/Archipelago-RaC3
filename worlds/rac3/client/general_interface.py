@@ -230,8 +230,6 @@ class GameInterface:
                 case RAC3VERSION.EU_ID:
                     self.current_game = game_id
                     logger.info("Version Detected: EU release")
-                    logger.warning("WARNING: PAL support is currently in beta, but the game is completable, "
-                                   "please inform apworld devs of any inconsistencies found")
                 case _:
                     self.current_game = "None"
                     other_ratchet_game = GAME_ID_TO_OTHER_RATCHET.get(game_id)
